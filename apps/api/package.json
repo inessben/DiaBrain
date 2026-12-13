@@ -1,0 +1,40 @@
+{
+  "name": "@diabrain/api",
+  "version": "0.1.0",
+  "private": true,
+  "description": "API DiaBrain : synchronisation des données entre web, PWA, iOS et Android.",
+  "type": "module",
+  "scripts": {
+    "dev": "tsx watch --env-file-if-exists=../../.env src/server.ts",
+    "build": "prisma generate && tsc -p tsconfig.build.json",
+    "start": "node --env-file-if-exists=../../.env dist/server.js",
+    "typecheck": "prisma generate && tsc --noEmit",
+    "test": "dotenv -e ../../.env -- vitest run",
+    "prisma": "dotenv -e ../../.env -- prisma",
+    "db:migrate": "dotenv -e ../../.env -- prisma migrate dev",
+    "db:deploy": "dotenv -e ../../.env -- prisma migrate deploy",
+    "db:reset": "dotenv -e ../../.env -- prisma migrate reset",
+    "db:seed": "dotenv -e ../../.env -- tsx prisma/seed.ts",
+    "db:studio": "dotenv -e ../../.env -- prisma studio"
+  },
+  "dependencies": {
+    "@aws-sdk/client-s3": "^3.1189.0",
+    "@aws-sdk/s3-request-presigner": "^3.1189.0",
+    "@diabrain/core": "workspace:^",
+    "@fastify/cors": "^11.4.3",
+    "@fastify/helmet": "^13.2.1",
+    "@fastify/jwt": "^10.2.9",
+    "@fastify/rate-limit": "^11.3.0",
+    "@prisma/client": "^6",
+    "fastify": "^5",
+    "fastify-plugin": "^6.0.1",
+    "zod": "^4"
+  },
+  "devDependencies": {
+    "@types/node": "^22",
+    "dotenv-cli": "^11.1.0",
+    "prisma": "^6",
+    "tsx": "^4.23.16",
+    "vitest": "^3"
+  }
+}

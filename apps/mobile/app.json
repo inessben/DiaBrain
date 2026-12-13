@@ -1,0 +1,14 @@
+{
+  "expo": {
+    "name": "DiaBrain",
+    "slug": "diabrain",
+    "scheme": "diabrain",
+    "version": "0.1.0",
+    "orientation": "portrait",
+    "userInterfaceStyle": "automatic",
+    "ios": { "bundleIdentifier": "app.diabrain", "supportsTablet": true },
+    "android": { "package": "app.diabrain" },
+    "plugins": ["expo-router"],
+    "experiments": { "typedRoutes": true }
+  }
+}

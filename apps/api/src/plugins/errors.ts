@@ -1,0 +1,50 @@
+import { Prisma } from '@prisma/client';
+import type { FastifyError, FastifyInstance } from 'fastify';
+import fp from 'fastify-plugin';
+import { ZodError } from 'zod';
+import { AppError } from '../lib/errors.js';
+
+/**
+ * Format d'erreur unique : { error: { code, message, issues? } }.
+ * Jamais de pile d'appels ni de détail interne dans la réponse.
+ */
+export const errorPlugin = fp(async (app: FastifyInstance) => {
+  app.setErrorHandler((err: FastifyError | Error, req, reply) => {
+    if (err instanceof AppError) {
+      return reply.status(err.statusCode).send({ error: { code: err.code, message: err.message } });
+    }
+    if (err instanceof ZodError) {
+      return reply.status(400).send({
+        error: {
+          code: 'VALIDATION_ERROR',
+          message: 'Données invalides.',
+          issues: err.issues.map((i) => ({ path: i.path.join('.'), message: i.message })),
+        },
+      });
+    }
+    if (err instanceof Prisma.PrismaClientKnownRequestError) {
+      if (err.code === 'P2025') {
+        return reply
+          .status(404)
+          .send({ error: { code: 'NOT_FOUND', message: 'Ressource introuvable.' } });
+      }
+      if (err.code === 'P2002') {
+        return reply
+          .status(409)
+          .send({ error: { code: 'CONFLICT', message: 'Cet élément existe déjà.' } });
+      }
+    }
+    const status = 'statusCode' in err && typeof err.statusCode === 'number' ? err.statusCode : 500;
+    if (status < 500) {
+      // Erreurs Fastify (JSON mal formé, limite de débit, corps trop gros…).
+      const code = 'code' in err && typeof err.code === 'string' ? err.code : 'BAD_REQUEST';
+      return reply.status(status).send({ error: { code, message: err.message } });
+    }
+    req.log.error({ err }, 'erreur non gérée');
+    return reply.status(500).send({ error: { code: 'INTERNAL', message: 'Erreur interne.' } });
+  });
+
+  app.setNotFoundHandler((_req, reply) =>
+    reply.status(404).send({ error: { code: 'NOT_FOUND', message: 'Route introuvable.' } }),
+  );
+});

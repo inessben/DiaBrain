@@ -1,0 +1,331 @@
+// Modèle de données DiaBrain.
+// Principe : uniquement de l'organisation (objets, dates, documents, partages),
+// aucune donnée de dosage ni décision thérapeutique.
+
+generator client {
+  provider      = "prisma-client-js"
+  // native : poste de développement ; musl : image Docker de production (node:22-alpine).
+  binaryTargets = ["native", "linux-musl-openssl-3.0.x"]
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+enum Plan {
+  FREE
+  PLUS
+}
+
+/// Compte d'authentification. L'e-mail est stocké en minuscules.
+model User {
+  id           String         @id @default(cuid())
+  email        String         @unique
+  /// Empreinte scrypt (jamais le mot de passe en clair).
+  passwordHash String
+  plan         Plan           @default(FREE)
+  createdAt    DateTime       @default(now())
+  updatedAt    DateTime       @updatedAt
+  // Mon Brain : un compte peut gérer son profil et ceux de ses enfants (Mode parent).
+  profiles     Profile[]
+  circleShares CircleMember[] @relation("CircleMemberUser")
+  sessions     Session[]
+}
+
+/// Session longue durée : seul le hachage SHA-256 du jeton de rafraîchissement est stocké.
+/// Rotation à chaque usage ; la réutilisation d'un jeton révoqué révoque toute la famille.
+model Session {
+  id         String    @id @default(cuid())
+  userId     String
+  user       User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+  familyId   String
+  tokenHash  String    @unique
+  expiresAt  DateTime
+  revokedAt  DateTime?
+  createdAt  DateTime  @default(now())
+  lastUsedAt DateTime?
+
+  @@index([userId])
+  @@index([familyId])
+}
+
+/// Journal d'audit des accès et modifications de données de santé (exigence HDS).
+/// Ne contient jamais le contenu des données, seulement qui a fait quoi, sur quoi, quand.
+model AuditLog {
+  id        String   @id @default(cuid())
+  actorId   String?
+  profileId String?
+  action    String
+  entity    String
+  entityId  String?
+  createdAt DateTime @default(now())
+
+  @@index([profileId, createdAt])
+  @@index([actorId, createdAt])
+}
+
+/// Mon Brain : la personne vivant avec un DT1 (adulte ou enfant suivi en Mode parent).
+model Profile {
+  id             String          @id @default(cuid())
+  ownerId        String
+  owner          User            @relation(fields: [ownerId], references: [id], onDelete: Cascade)
+  firstName      String
+  lastName       String?
+  birthDate      DateTime?
+  diagnosisYear  Int?
+  isManagedChild Boolean         @default(false)
+  notes          String?
+  createdAt      DateTime        @default(now())
+  updatedAt      DateTime        @updatedAt
+  emergencyCard  EmergencyCard?
+  supplies       SupplyItem[]
+  bags           Bag[]
+  reminders      Reminder[]
+  trips          Trip[]
+  documents      VaultDocument[]
+  timeline       TimelineEvent[]
+  circle         CircleMember[]
+
+  @@index([ownerId])
+}
+
+/// Carte d'urgence : affichée telle que saisie, accessible rapidement (y compris hors ligne).
+model EmergencyCard {
+  id           String             @id @default(cuid())
+  profileId    String             @unique
+  profile      Profile            @relation(fields: [profileId], references: [id], onDelete: Cascade)
+  displayName  String
+  condition    String             @default("Diabète de type 1")
+  allergies    String[]
+  equipment    String[]
+  instructions String?
+  contacts     EmergencyContact[]
+  updatedAt    DateTime           @updatedAt
+}
+
+model EmergencyContact {
+  id           String        @id @default(cuid())
+  cardId       String
+  card         EmergencyCard @relation(fields: [cardId], references: [id], onDelete: Cascade)
+  name         String
+  relationship String?
+  phone        String
+}
+
+enum SupplyCategory {
+  SENSOR
+  PUMP_CONSUMABLE
+  PEN_NEEDLE
+  TEST_STRIP
+  LANCET
+  HYPO_KIT
+  INSULIN
+  OTHER
+}
+
+/// Gestion des stocks : consommables, quantités et expirations.
+model SupplyItem {
+  id                String         @id @default(cuid())
+  profileId         String
+  profile           Profile        @relation(fields: [profileId], references: [id], onDelete: Cascade)
+  name              String
+  category          SupplyCategory
+  quantity          Int            @default(0)
+  lowStockThreshold Int            @default(0)
+  expiresAt         DateTime?
+  notes             String?
+  catalogItemId     String?
+  catalogItem       CatalogItem?   @relation(fields: [catalogItemId], references: [id])
+  bagItems          BagItem[]
+  updatedAt         DateTime       @updatedAt
+
+  @@index([profileId])
+}
+
+enum BagActivity {
+  DAILY
+  SPORT
+  SCHOOL
+  WORK
+  NIGHT_OUT
+  TRAVEL
+  OTHER
+}
+
+/// Smart Bags (Ready Check & Bag Reset s'appuient sur BagItem).
+model Bag {
+  id          String      @id @default(cuid())
+  profileId   String
+  profile     Profile     @relation(fields: [profileId], references: [id], onDelete: Cascade)
+  name        String
+  activity    BagActivity
+  items       BagItem[]
+  lastCheckAt DateTime?
+  lastResetAt DateTime?
+  updatedAt   DateTime    @updatedAt
+
+  @@index([profileId])
+}
+
+model BagItem {
+  id               String      @id @default(cuid())
+  bagId            String
+  bag              Bag         @relation(fields: [bagId], references: [id], onDelete: Cascade)
+  label            String
+  requiredQuantity Int         @default(1)
+  packedQuantity   Int         @default(0)
+  supplyItemId     String?
+  supplyItem       SupplyItem? @relation(fields: [supplyItemId], references: [id], onDelete: SetNull)
+  updatedAt        DateTime    @updatedAt
+
+  @@index([bagId])
+}
+
+enum ReminderKind {
+  ROUTINE
+  RESTOCK
+  EXPIRY
+  APPOINTMENT
+  BAG
+  CUSTOM
+}
+
+/// Rappels : routines et notifications personnalisées.
+model Reminder {
+  id        String       @id @default(cuid())
+  profileId String
+  profile   Profile      @relation(fields: [profileId], references: [id], onDelete: Cascade)
+  title     String
+  kind      ReminderKind
+  rrule     String?
+  firstAt   DateTime
+  active    Boolean      @default(true)
+  notes     String?
+  createdAt DateTime     @default(now())
+  updatedAt DateTime     @updatedAt
+
+  @@index([profileId, active])
+}
+
+/// DiaTravel : organisation des déplacements.
+model Trip {
+  id             String   @id @default(cuid())
+  profileId      String
+  profile        Profile  @relation(fields: [profileId], references: [id], onDelete: Cascade)
+  destination    String
+  startDate      DateTime
+  endDate        DateTime
+  timezoneChange Boolean  @default(false)
+  notes          String?
+  updatedAt      DateTime @updatedAt
+
+  @@index([profileId])
+}
+
+enum DocumentKind {
+  PRESCRIPTION
+  LAB_RESULT
+  MEDICAL_REPORT
+  TRAVEL_CERTIFICATE
+  INSURANCE
+  SCHOOL_PLAN
+  OTHER
+}
+
+enum ScanStatus {
+  NONE
+  PENDING
+  DONE
+  FAILED
+}
+
+/// DiaVault : métadonnées ; le fichier chiffré vit dans le stockage objet (storageKey).
+/// Brain Scan : extraction structurée stockée dans scanResult.
+model VaultDocument {
+  id         String       @id @default(cuid())
+  profileId  String
+  profile    Profile      @relation(fields: [profileId], references: [id], onDelete: Cascade)
+  title      String
+  kind       DocumentKind
+  storageKey String       @unique
+  mimeType   String
+  sizeBytes  Int
+  issuedAt   DateTime?
+  expiresAt  DateTime?
+  tags       String[]
+  scanStatus ScanStatus   @default(NONE)
+  scanResult Json?
+  /// Renseigné quand le fichier a été vérifié dans le stockage objet.
+  uploadedAt DateTime?
+  createdAt  DateTime     @default(now())
+  updatedAt  DateTime     @updatedAt
+
+  @@index([profileId])
+}
+
+/// Timeline : historique personnel (alimenté par les autres modules).
+model TimelineEvent {
+  id         String   @id @default(cuid())
+  profileId  String
+  profile    Profile  @relation(fields: [profileId], references: [id], onDelete: Cascade)
+  occurredAt DateTime
+  feature    String
+  title      String
+  payload    Json?
+
+  @@index([profileId, occurredAt])
+}
+
+enum CircleRole {
+  VIEWER
+  HELPER
+  GUARDIAN
+}
+
+/// DiaCircle : partage explicite, par fonctionnalité, révocable.
+model CircleMember {
+  id             String     @id @default(cuid())
+  profileId      String
+  profile        Profile    @relation(fields: [profileId], references: [id], onDelete: Cascade)
+  invitedEmail   String
+  userId         String?
+  user           User?      @relation("CircleMemberUser", fields: [userId], references: [id], onDelete: SetNull)
+  role           CircleRole
+  sharedFeatures String[]
+  acceptedAt     DateTime?
+  revokedAt      DateTime?
+  createdAt      DateTime   @default(now())
+  updatedAt      DateTime   @updatedAt
+
+  @@unique([profileId, invitedEmail])
+  @@index([userId])
+  @@index([invitedEmail])
+}
+
+/// Catalogue matériel : équipements DT1.
+model CatalogItem {
+  id             String                 @id @default(cuid())
+  brand          String
+  model          String
+  category       SupplyCategory
+  description    String?
+  supplies       SupplyItem[]
+  compatibleWith CatalogCompatibility[] @relation("CompatibilitySource")
+  compatibleFrom CatalogCompatibility[] @relation("CompatibilityTarget")
+
+  @@unique([brand, model])
+}
+
+/// Compatibilités vérifiées entre deux équipements, avec leur source.
+model CatalogCompatibility {
+  id         String      @id @default(cuid())
+  sourceId   String
+  source     CatalogItem @relation("CompatibilitySource", fields: [sourceId], references: [id], onDelete: Cascade)
+  targetId   String
+  target     CatalogItem @relation("CompatibilityTarget", fields: [targetId], references: [id], onDelete: Cascade)
+  verifiedAt DateTime
+  sourceRef  String
+
+  @@unique([sourceId, targetId])
+}

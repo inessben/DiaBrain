@@ -1,0 +1,23 @@
+{
+  "name": "@diabrain/web",
+  "version": "0.1.0",
+  "private": true,
+  "description": "Client web et PWA DiaBrain.",
+  "scripts": {
+    "dev": "next dev --port 3000",
+    "build": "next build",
+    "start": "next start --port 3000",
+    "typecheck": "tsc --noEmit"
+  },
+  "dependencies": {
+    "@diabrain/core": "workspace:^",
+    "next": "^15",
+    "react": "^19.1.0",
+    "react-dom": "^19.1.0"
+  },
+  "devDependencies": {
+    "@types/node": "^22",
+    "@types/react": "^19",
+    "@types/react-dom": "^19"
+  }
+}

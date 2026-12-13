@@ -1,2 +1,21 @@
-tasks.md
-agent.md
+# Dépendances
+node_modules/
+
+# Builds
+dist/
+.next/
+out/
+.expo/
+.turbo/
+*.tsbuildinfo
+next-env.d.ts
+
+# Environnement (secrets)
+.env
+.env.*
+!.env.example
+
+# Divers
+.DS_Store
+*.log
+coverage/

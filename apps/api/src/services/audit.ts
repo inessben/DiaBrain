@@ -5,6 +5,7 @@ export type AuditAction =
   | 'update'
   | 'delete'
   | 'read-shared'
+  | 'read-public'
   | 'write-shared'
   | 'login'
   | 'logout'

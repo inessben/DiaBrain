@@ -31,4 +31,14 @@ export async function tripRoutes(app: FastifyInstance) {
     await trips.delete(req.user.sub, profileId, id);
     reply.status(204);
   });
+
+  app.get(`${base}/:id/plan`, async (req) => {
+    const { profileId, id } = itemParams.parse(req.params);
+    return trips.plan(req.user.sub, profileId, id);
+  });
+
+  app.post(`${base}/:id/prepare`, async (req) => {
+    const { profileId, id } = itemParams.parse(req.params);
+    return trips.prepare(req.user.sub, profileId, id);
+  });
 }

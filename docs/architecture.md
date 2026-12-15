@@ -41,7 +41,10 @@ src/
     container.ts       Injection des dépendances (db, stockage, env) dans les services
     access.ts          Contrôle d'accès central aux profils (titulaire, DiaCircle, offre)
     audit.ts           Journal d'audit (HDS)
-    timeline.ts        Écriture des événements de Timeline
+    events.ts          Bus d'événements métier (interconnexion des modules)
+    timeline.ts        Projection des événements dans la Timeline
+    auto-reminders.ts  Rappels automatiques (stocks, DiaVault, DiaTravel)
+    stock-ledger.ts    Registre des stocks : seule écriture des quantités, historisée
   modules/<module>/
     routes.ts          HTTP : validation des entrées (schémas de core), codes de statut
     service.ts         Règles métier, accès, quotas, persistance
@@ -55,23 +58,75 @@ réutiliser, par exemple dans un futur worker de notifications.
 
 ### Correspondance fonctionnalités → code
 
-| Fonctionnalité          | Domaine (`packages/core`)            | API (`modules/`)                       | Données (`prisma`)                    |
-| ----------------------- | ------------------------------------ | -------------------------------------- | ------------------------------------- |
-| Comptes, sessions       | `schemas/auth.ts`                    | `auth`, `account`                      | `User`, `Session`                     |
-| Mon Brain               | `schemas/profile.ts`                 | `profiles`                             | `Profile`                             |
-| Brain Scan              | —                                    | — (à venir)                            | `VaultDocument.scanStatus/scanResult` |
-| DiaVault                | `schemas/vault.ts`                   | `vault`                                | `VaultDocument` + stockage S3         |
-| Smart Bags              | `schemas/bags.ts`                    | `bags`                                 | `Bag`, `BagItem`                      |
-| Ready Check & Bag Reset | `bags.ts` (`readyCheck`, `resetBag`) | `bags` (`/ready-check`, `/reset`)      | `Bag.lastCheckAt/lastResetAt`         |
-| Gestion des stocks      | `schemas/stock.ts`, `stock.ts`       | `supplies`                             | `SupplyItem`                          |
-| Rappels                 | `schemas/reminders.ts` (RRULE)       | `reminders`                            | `Reminder`                            |
-| DiaTravel               | `schemas/travel.ts`, `travel.ts`     | `trips`                                | `Trip`                                |
-| Timeline                | —                                    | `timeline` (lecture), `TimelineWriter` | `TimelineEvent`                       |
-| DiaCircle               | `schemas/circle.ts`                  | `circle`                               | `CircleMember`                        |
-| Mode parent             | `profileSchema.isManagedChild`       | `profiles` (plusieurs profils = Plus)  | `Profile` (plusieurs par `User`)      |
-| Carte d'urgence         | `emergencyCardSchema`                | `profiles` (`/emergency-card`)         | `EmergencyCard`, `EmergencyContact`   |
-| Catalogue matériel      | —                                    | `catalog` (public)                     | `CatalogItem`, `CatalogCompatibility` |
-| Traçabilité             | —                                    | `AuditService`                         | `AuditLog`                            |
+| Fonctionnalité          | Domaine (`packages/core`)                     | API (`modules/`)                    | Données (`prisma`)                    |
+| ----------------------- | --------------------------------------------- | ----------------------------------- | ------------------------------------- |
+| Comptes, sessions       | `schemas/auth.ts`                             | `auth`, `account`                   | `User`, `Session`                     |
+| Mon Brain               | `brain.ts` (`brainActions`), `profile.ts`     | `brain` (`/brain`), `profiles`      | `Profile` + agrégation                |
+| Brain Scan              | `scan.ts` (`analyzeDocumentText`)             | `scan`                              | `VaultDocument.scanStatus/scanResult` |
+| DiaVault                | `schemas/vault.ts`                            | `vault`                             | `VaultDocument` + stockage S3         |
+| Smart Bags              | `schemas/bags.ts`, `bags.ts`                  | `bags`                              | `Bag`, `BagItem`                      |
+| Ready Check & Bag Reset | `bags.ts` (`readyCheck`, `refillFromStock`)   | `bags` (`/ready-check`, `/refill`…) | `Bag.lastCheckAt/lastResetAt`         |
+| Gestion des stocks      | `schemas/stock.ts`, `stock.ts`                | `supplies`, `stock-ledger`          | `SupplyItem`, `StockMovement`         |
+| Rappels                 | `recurrence.ts` (RRULE), `automation.ts`      | `reminders`, `auto-reminders`       | `Reminder` (+ `sourceType/sourceId`)  |
+| DiaTravel               | `travel.ts` (`travelPlan`), `schemas/travel`  | `trips` (`/plan`, `/prepare`)       | `Trip` (+ `bagId`, `spareUnits`)      |
+| Timeline                | —                                             | `timeline`, `TimelineProjector`     | `TimelineEvent` (+ `actorId`)         |
+| DiaCircle               | `schemas/circle.ts`                           | `circle`, `AccessService.scope`     | `CircleMember`                        |
+| Mode parent             | `brain.ts`, `profileSchema.isManagedChild`    | `brain` (`/parent/overview`)        | `Profile` (plusieurs par `User`)      |
+| Carte d'urgence         | `emergencyCardSchema`, `emergencyShareSchema` | `profiles`, `emergency`             | `EmergencyCard`, `EmergencyShare`     |
+| Catalogue matériel      | —                                             | `catalog` (public)                  | `CatalogItem`, `CatalogCompatibility` |
+| Traçabilité             | —                                             | `AuditService`                      | `AuditLog`                            |
+
+### Interconnexion : événements métier
+
+Les modules ne s'appellent pas entre eux pour leurs effets de bord. Après chaque écriture,
+un service publie un événement (`services/events.ts`) ; deux abonnés réagissent :
+
+| Événement                                   | Timeline | Rappels automatiques                                    |
+| ------------------------------------------- | -------- | ------------------------------------------------------- |
+| `supply.created/updated`, `stock.moved`     | oui¹     | réapprovisionnement (stock bas/vide), péremption (J-30) |
+| `supply.deleted`                            | oui      | suppression des rappels du consommable                  |
+| `document.uploaded/updated`                 | oui²     | renouvellement du document (J-30 avant expiration)      |
+| `document.deleted`                          | oui      | suppression des rappels du document                     |
+| `trip.created/updated`                      | oui²     | Ready Check la veille du départ                         |
+| `trip.prepared`                             | oui      | + réapprovisionnement J-7 si le plan signale un manque  |
+| `trip.deleted`                              | oui      | suppression des rappels du voyage                       |
+| `bag.checked/reset/refilled`, `scan.*`      | oui      | —                                                       |
+| `emergency-card.*`, `circle.*`, `profile.*` | oui      | —                                                       |
+
+¹ utilisation et réapprovisionnement seulement (pas les ajustements ni les sacs, déjà résumés).
+² création seulement.
+
+Règles des rappels automatiques (`core/automation.ts`) : identifiés par
+(profil, source, objet, type), créés quand la condition apparaît, mis à jour quand l'objet
+change, supprimés quand elle disparaît. Désactivés par l'utilisateur, ils le restent. Ils ne
+comptent pas dans le quota de rappels de l'offre gratuite.
+
+Les quantités ne changent que par `moveStock` (stocks, sacs, Brain Scan) : jamais de stock
+négatif, même en concurrence, et chaque variation est historisée (`StockMovement`).
+
+### Parcours utilisateurs
+
+1. **Ordonnance → stock** : DiaVault (envoi) → Brain Scan (`POST …/scan` avec le texte
+   reconnu sur l'appareil ; le texte n'est pas conservé) → relecture → `…/scan/apply` :
+   création ou réapprovisionnement des consommables, type et dates du document → rappel de
+   renouvellement + Timeline. Aucune posologie n'est extraite, ni dans les quantités ni dans
+   les libellés.
+2. **Préparer une sortie** : Smart Bags → Ready Check (manques + stock disponible) →
+   `…/refill` (le sac se complète depuis le stock, le stock diminue) → stock bas → rappel de
+   réapprovisionnement. Au retour : Bag Reset, avec `returnToStock` pour ranger ce qui reste.
+3. **Voyager** : DiaTravel → `…/plan` (unités à emporter selon la durée d'usage saisie par
+   l'utilisateur, manques, ordonnance et certificat dans DiaVault, carte d'urgence, sac) →
+   `…/prepare` (sac de voyage créé et relié, rappels Ready Check J-1 et réappro J-7).
+4. **Au quotidien** : Mon Brain (`/brain`) agrège toutes les sections lisibles et en déduit
+   les actions prioritaires (`brainActions`) ; l'agenda inclut les rappels dus.
+5. **Accompagner un enfant** : Mode parent (`/parent/overview`) : chaque enfant géré ou
+   partagé en tant que tuteur, avec cartable (Ready Check), PAI (expiration) et carte
+   d'urgence. Un PAI expiré est une action urgente.
+6. **Partager** : DiaCircle limite chaque section de Mon Brain et chaque événement de
+   Timeline aux fonctionnalités partagées ; les actions d'un proche sont attribuées
+   (`TimelineEvent.actorId`).
+7. **Urgence** : lien public révocable de la carte (QR code) `GET /v1/emergency/:token`,
+   sans compte, jeton haché, consultation auditée (`read-public`) et datée.
 
 ### Routes
 
@@ -87,11 +142,20 @@ sous `/v1/profiles/:profileId/...`.
 | GET/DEL | `/v1/me`, `GET /v1/me/export`                                 | connecté (RGPD)              |
 | CRUD    | `/v1/profiles[/:profileId]`                                   | titulaire                    |
 | GET/PUT | `/v1/profiles/:id/emergency-card`                             | titulaire ou proche autorisé |
+| CRUD    | `/v1/profiles/:id/emergency-card/shares`                      | titulaire                    |
+| GET     | `/v1/emergency/:token`                                        | public (lien secret)         |
+| GET     | `/v1/profiles/:id/brain`                                      | titulaire ou proche          |
+| GET     | `/v1/parent/overview`                                         | parent, tuteur               |
 | CRUD    | `/v1/profiles/:id/supplies`, `/bags`, `/reminders`, `/trips`  | titulaire ou proche autorisé |
 | PATCH   | `/v1/profiles/:id/bags/:bagId/items/:itemId`                  | idem (Ready Check)           |
 | POST    | `/v1/profiles/:id/bags/:bagId/ready-check`, `/reset`          | idem                         |
+| POST    | `/v1/profiles/:id/bags/:bagId/refill`                         | idem + stocks en écriture    |
+| GET/POS | `/v1/profiles/:id/supplies/:supplyId/movements`               | titulaire ou proche autorisé |
+| GET     | `/v1/profiles/:id/reminders/upcoming?days=&limit=`            | titulaire ou proche autorisé |
+| GET/POS | `/v1/profiles/:id/trips/:tripId/plan`, `/prepare`             | titulaire ou proche autorisé |
+| GET/POS | `/v1/profiles/:id/vault/documents/:docId/scan`, `/scan/apply` | DiaBrain+, proche autorisé   |
 | CRUD    | `/v1/profiles/:id/vault/documents` + `/complete`, `/download` | titulaire ou proche autorisé |
-| GET     | `/v1/profiles/:id/timeline?before=&limit=`                    | titulaire ou proche autorisé |
+| GET     | `/v1/profiles/:id/timeline?before=&limit=&feature=`           | titulaire ou proche autorisé |
 | CRUD    | `/v1/profiles/:id/circle`                                     | titulaire                    |
 | GET     | `/v1/circle/invitations`, `POST .../:id/accept`               | invité                       |
 | DELETE  | `/v1/circle/memberships/:id`                                  | proche (quitter un partage)  |
@@ -137,8 +201,10 @@ stocke le format Prisma (`PUMP_CONSUMABLE`). La conversion se fait dans les serv
    réinitialisation du mot de passe.
 2. Synchronisation hors ligne : suppressions logiques (`deletedAt`) et route
    `GET /changes?since=`. Les champs `updatedAt` sont déjà en place sur les modèles synchronisés.
-3. Worker de notifications des rappels (Web Push, Expo Notifications) et nettoyage des envois
-   DiaVault jamais finalisés.
-4. Brain Scan : pipeline d'extraction asynchrone, résultats relus par l'utilisateur.
+3. Worker de notifications des rappels (Web Push, Expo Notifications) branché sur
+   `reminderAgenda`, et nettoyage des envois DiaVault jamais finalisés. Rappels : les
+   récurrences sont calculées en UTC ; prévoir le fuseau horaire du profil.
+4. Brain Scan : OCR côté serveur pour les PDF sans couche texte (le flux actuel reçoit le
+   texte reconnu sur l'appareil), puis reconnaissance enrichie du catalogue.
 5. Abonnement DiaBrain+ : paiement et webhooks qui mettent à jour `User.plan`.
 6. Clients web et mobile : client API typé sur ces routes. L'interface viendra ensuite.

@@ -4,4 +4,8 @@ export * from './plans.js';
 export * from './stock.js';
 export * from './bags.js';
 export * from './travel.js';
+export * from './recurrence.js';
+export * from './automation.js';
+export * from './brain.js';
+export * from './scan.js';
 export * from './schemas/index.js';

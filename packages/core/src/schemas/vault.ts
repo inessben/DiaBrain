@@ -10,6 +10,7 @@ export const DOCUMENT_KINDS = [
   'school-plan',
   'other',
 ] as const;
+export type DocumentKind = (typeof DOCUMENT_KINDS)[number];
 
 export const vaultDocumentSchema = z.object({
   title: nonEmptyText,
@@ -38,3 +39,32 @@ export const vaultUploadSchema = vaultDocumentSchema.extend({
   sizeBytes: z.number().int().positive().max(VAULT_MAX_FILE_BYTES),
 });
 export type VaultUploadInput = z.infer<typeof vaultUploadSchema>;
+
+/**
+ * Brain Scan : texte du document, reconnu sur l'appareil (OCR natif iOS/Android ou web).
+ * Le texte n'est pas conservé : seule la proposition structurée est enregistrée.
+ */
+export const scanRequestSchema = z.object({
+  text: z.string().min(1).max(50_000),
+});
+export type ScanRequestInput = z.infer<typeof scanRequestSchema>;
+
+/** Validation par l'utilisateur des propositions Brain Scan qu'il retient. */
+export const scanApplySchema = z.object({
+  /** Reporte type, date d'émission et date d'expiration sur le document. */
+  updateDocument: z.boolean().default(true),
+  supplies: z
+    .array(
+      z.object({
+        /** Index de la proposition dans scanResult.supplies. */
+        index: z.number().int().min(0),
+        quantity: z.number().int().min(1).max(10_000),
+        /** Consommable existant à réapprovisionner ; absent : création d'un consommable. */
+        supplyItemId: z.string().min(1).optional(),
+        name: nonEmptyText.optional(),
+      }),
+    )
+    .max(50)
+    .default([]),
+});
+export type ScanApplyInput = z.infer<typeof scanApplySchema>;

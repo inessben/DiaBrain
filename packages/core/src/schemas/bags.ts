@@ -26,3 +26,9 @@ export const bagSchema = z.object({
   items: z.array(bagItemSchema).default([]),
 });
 export type BagInput = z.infer<typeof bagSchema>;
+
+/** Bag Reset : remettre au stock ce qui reste dans le sac (sinon on considère que c'est utilisé). */
+export const bagResetSchema = z.object({
+  returnToStock: z.boolean().default(false),
+});
+export type BagResetInput = z.infer<typeof bagResetSchema>;

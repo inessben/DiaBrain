@@ -4,6 +4,7 @@ import { mapEnums, toDb } from '../../lib/enums.js';
 import { badRequest, notFound, planRequired } from '../../lib/errors.js';
 import type { AccessService } from '../../services/access.js';
 import type { AuditService } from '../../services/audit.js';
+import type { EventBus } from '../../services/events.js';
 
 const present = (m: CircleMember) => mapEnums(m, ['role']);
 
@@ -16,6 +17,7 @@ export class CircleService {
     private readonly db: PrismaClient,
     private readonly access: AccessService,
     private readonly audit: AuditService,
+    private readonly events: EventBus,
   ) {}
 
   async list(userId: string, profileId: string) {
@@ -56,6 +58,13 @@ export class CircleService {
       entity: 'CircleMember',
       entityId: member.id,
     });
+    await this.events.publish({
+      type: 'circle.invited',
+      profileId,
+      actorId: userId,
+      memberId: member.id,
+      role: input.role,
+    });
     return present(member);
   }
 
@@ -86,7 +95,7 @@ export class CircleService {
 
   async revoke(userId: string, profileId: string, id: string) {
     await this.access.profile(userId, profileId, 'dia-circle', 'owner');
-    await this.find(profileId, id);
+    const current = await this.find(profileId, id);
     await this.db.circleMember.update({ where: { id }, data: { revokedAt: new Date() } });
     await this.audit.record({
       actorId: userId,
@@ -94,6 +103,13 @@ export class CircleService {
       action: 'delete',
       entity: 'CircleMember',
       entityId: id,
+    });
+    await this.events.publish({
+      type: 'circle.revoked',
+      profileId,
+      actorId: userId,
+      memberId: id,
+      role: present(current).role,
     });
   }
 
@@ -135,6 +151,12 @@ export class CircleService {
       entity: 'CircleMember',
       entityId: id,
     });
+    await this.events.publish({
+      type: 'circle.accepted',
+      profileId: member.profileId,
+      actorId: userId,
+      memberId: id,
+    });
     return present(member);
   }
 
@@ -149,6 +171,13 @@ export class CircleService {
       data: { revokedAt: new Date() },
     });
     if (count === 0) throw notFound();
+    const member = await this.db.circleMember.findUniqueOrThrow({ where: { id } });
+    await this.events.publish({
+      type: 'circle.left',
+      profileId: member.profileId,
+      actorId: userId,
+      memberId: id,
+    });
   }
 
   private async find(profileId: string, id: string) {

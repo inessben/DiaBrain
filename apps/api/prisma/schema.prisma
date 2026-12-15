@@ -67,25 +67,27 @@ model AuditLog {
 
 /// Mon Brain : la personne vivant avec un DT1 (adulte ou enfant suivi en Mode parent).
 model Profile {
-  id             String          @id @default(cuid())
-  ownerId        String
-  owner          User            @relation(fields: [ownerId], references: [id], onDelete: Cascade)
-  firstName      String
-  lastName       String?
-  birthDate      DateTime?
-  diagnosisYear  Int?
-  isManagedChild Boolean         @default(false)
-  notes          String?
-  createdAt      DateTime        @default(now())
-  updatedAt      DateTime        @updatedAt
-  emergencyCard  EmergencyCard?
-  supplies       SupplyItem[]
-  bags           Bag[]
-  reminders      Reminder[]
-  trips          Trip[]
-  documents      VaultDocument[]
-  timeline       TimelineEvent[]
-  circle         CircleMember[]
+  id              String           @id @default(cuid())
+  ownerId         String
+  owner           User             @relation(fields: [ownerId], references: [id], onDelete: Cascade)
+  firstName       String
+  lastName        String?
+  birthDate       DateTime?
+  diagnosisYear   Int?
+  isManagedChild  Boolean          @default(false)
+  notes           String?
+  createdAt       DateTime         @default(now())
+  updatedAt       DateTime         @updatedAt
+  emergencyCard   EmergencyCard?
+  supplies        SupplyItem[]
+  bags            Bag[]
+  reminders       Reminder[]
+  trips           Trip[]
+  documents       VaultDocument[]
+  timeline        TimelineEvent[]
+  circle          CircleMember[]
+  stockMovements  StockMovement[]
+  emergencyShares EmergencyShare[]
 
   @@index([ownerId])
 }
@@ -113,6 +115,21 @@ model EmergencyContact {
   phone        String
 }
 
+/// Lien d'accès rapide à la carte d'urgence, sans compte (QR code). Seule l'empreinte du
+/// jeton est stockée ; le lien est révocable et chaque consultation est auditée.
+model EmergencyShare {
+  id           String    @id @default(cuid())
+  profileId    String
+  profile      Profile   @relation(fields: [profileId], references: [id], onDelete: Cascade)
+  label        String
+  tokenHash    String    @unique
+  createdAt    DateTime  @default(now())
+  revokedAt    DateTime?
+  lastAccessAt DateTime?
+
+  @@index([profileId])
+}
+
 enum SupplyCategory {
   SENSOR
   PUMP_CONSUMABLE
@@ -126,21 +143,51 @@ enum SupplyCategory {
 
 /// Gestion des stocks : consommables, quantités et expirations.
 model SupplyItem {
-  id                String         @id @default(cuid())
+  id                String          @id @default(cuid())
   profileId         String
-  profile           Profile        @relation(fields: [profileId], references: [id], onDelete: Cascade)
+  profile           Profile         @relation(fields: [profileId], references: [id], onDelete: Cascade)
   name              String
   category          SupplyCategory
-  quantity          Int            @default(0)
-  lowStockThreshold Int            @default(0)
+  quantity          Int             @default(0)
+  lowStockThreshold Int             @default(0)
   expiresAt         DateTime?
   notes             String?
   catalogItemId     String?
-  catalogItem       CatalogItem?   @relation(fields: [catalogItemId], references: [id])
+  catalogItem       CatalogItem?    @relation(fields: [catalogItemId], references: [id])
+  /// Durée d'usage d'une unité saisie par l'utilisateur (DiaTravel compte les unités).
+  daysPerUnit       Int?
   bagItems          BagItem[]
-  updatedAt         DateTime       @updatedAt
+  movements         StockMovement[]
+  updatedAt         DateTime        @updatedAt
 
   @@index([profileId])
+}
+
+enum StockMovementReason {
+  USE
+  RESTOCK
+  ADJUST
+  PACK
+  UNPACK
+  SCAN
+}
+
+/// Historique des stocks : chaque variation de quantité, son origine et son auteur.
+model StockMovement {
+  id            String              @id @default(cuid())
+  profileId     String
+  profile       Profile             @relation(fields: [profileId], references: [id], onDelete: Cascade)
+  supplyItemId  String
+  supplyItem    SupplyItem          @relation(fields: [supplyItemId], references: [id], onDelete: Cascade)
+  delta         Int
+  quantityAfter Int
+  reason        StockMovementReason
+  note          String?
+  actorId       String?
+  createdAt     DateTime            @default(now())
+
+  @@index([supplyItemId, createdAt])
+  @@index([profileId, createdAt])
 }
 
 enum BagActivity {
@@ -163,6 +210,7 @@ model Bag {
   items       BagItem[]
   lastCheckAt DateTime?
   lastResetAt DateTime?
+  trips       Trip[]
   updatedAt   DateTime    @updatedAt
 
   @@index([profileId])
@@ -193,18 +241,22 @@ enum ReminderKind {
 
 /// Rappels : routines et notifications personnalisées.
 model Reminder {
-  id        String       @id @default(cuid())
-  profileId String
-  profile   Profile      @relation(fields: [profileId], references: [id], onDelete: Cascade)
-  title     String
-  kind      ReminderKind
-  rrule     String?
-  firstAt   DateTime
-  active    Boolean      @default(true)
-  notes     String?
-  createdAt DateTime     @default(now())
-  updatedAt DateTime     @updatedAt
+  id         String       @id @default(cuid())
+  profileId  String
+  profile    Profile      @relation(fields: [profileId], references: [id], onDelete: Cascade)
+  title      String
+  kind       ReminderKind
+  rrule      String?
+  firstAt    DateTime
+  active     Boolean      @default(true)
+  notes      String?
+  /// Rappel automatique : objet d'origine (supply, document, trip). Null : rappel manuel.
+  sourceType String?
+  sourceId   String?
+  createdAt  DateTime     @default(now())
+  updatedAt  DateTime     @updatedAt
 
+  @@unique([profileId, sourceType, sourceId, kind])
   @@index([profileId, active])
 }
 
@@ -217,6 +269,9 @@ model Trip {
   startDate      DateTime
   endDate        DateTime
   timezoneChange Boolean  @default(false)
+  spareUnits     Int      @default(0)
+  bagId          String?
+  bag            Bag?     @relation(fields: [bagId], references: [id], onDelete: SetNull)
   notes          String?
   updatedAt      DateTime @updatedAt
 
@@ -270,11 +325,14 @@ model TimelineEvent {
   profileId  String
   profile    Profile  @relation(fields: [profileId], references: [id], onDelete: Cascade)
   occurredAt DateTime
+  /// Auteur (titulaire ou proche DiaCircle) ; null pour une action automatique.
+  actorId    String?
   feature    String
   title      String
   payload    Json?
 
   @@index([profileId, occurredAt])
+  @@index([profileId, feature, occurredAt])
 }
 
 enum CircleRole {

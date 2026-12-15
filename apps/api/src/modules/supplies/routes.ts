@@ -1,5 +1,6 @@
-import { idSchema, supplyItemSchema } from '@diabrain/core';
+import { idSchema, stockMovementSchema, supplyItemSchema } from '@diabrain/core';
 import type { FastifyInstance } from 'fastify';
+import { z } from 'zod';
 import { parsePatch } from '../../lib/validation.js';
 import { profileParams } from '../profiles/routes.js';
 
@@ -30,5 +31,18 @@ export async function supplyRoutes(app: FastifyInstance) {
     const { profileId, id } = itemParams.parse(req.params);
     await supplies.delete(req.user.sub, profileId, id);
     reply.status(204);
+  });
+
+  app.post(`${base}/:id/movements`, async (req) => {
+    const { profileId, id } = itemParams.parse(req.params);
+    return supplies.move(req.user.sub, profileId, id, stockMovementSchema.parse(req.body));
+  });
+
+  app.get(`${base}/:id/movements`, async (req) => {
+    const { profileId, id } = itemParams.parse(req.params);
+    const { limit } = z
+      .object({ limit: z.coerce.number().int().min(1).max(200).default(50) })
+      .parse(req.query);
+    return { movements: await supplies.movements(req.user.sub, profileId, id, limit) };
   });
 }

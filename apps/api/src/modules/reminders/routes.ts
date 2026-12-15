@@ -1,4 +1,4 @@
-import { idSchema, reminderSchema } from '@diabrain/core';
+import { idSchema, reminderSchema, upcomingRemindersQuerySchema } from '@diabrain/core';
 import type { FastifyInstance } from 'fastify';
 import { parsePatch } from '../../lib/validation.js';
 import { profileParams } from '../profiles/routes.js';
@@ -13,6 +13,17 @@ export async function reminderRoutes(app: FastifyInstance) {
   app.get(base, async (req) => {
     const { profileId } = profileParams.parse(req.params);
     return { reminders: await reminders.list(req.user.sub, profileId) };
+  });
+
+  app.get(`${base}/upcoming`, async (req) => {
+    const { profileId } = profileParams.parse(req.params);
+    return {
+      occurrences: await reminders.upcoming(
+        req.user.sub,
+        profileId,
+        upcomingRemindersQuerySchema.parse(req.query),
+      ),
+    };
   });
 
   app.post(base, async (req, reply) => {

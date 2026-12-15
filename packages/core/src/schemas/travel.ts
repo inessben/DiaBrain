@@ -7,6 +7,10 @@ export const tripFieldsSchema = z.object({
   startDate: z.coerce.date(),
   endDate: z.coerce.date(),
   timezoneChange: z.boolean().default(false),
+  /** Unités de réserve ajoutées à chaque consommable planifié, choisies par l'utilisateur. */
+  spareUnits: z.number().int().min(0).max(50).default(0),
+  /** Sac Smart Bags utilisé pour ce voyage (créé par « préparer » s'il est absent). */
+  bagId: z.string().min(1).nullable().optional(),
   notes: optionalNote,
 });
 

@@ -1,4 +1,4 @@
-import { bagSchema, idSchema } from '@diabrain/core';
+import { bagResetSchema, bagSchema, idSchema } from '@diabrain/core';
 import type { FastifyInstance } from 'fastify';
 import { z } from 'zod';
 import { parsePatch } from '../../lib/validation.js';
@@ -54,6 +54,12 @@ export async function bagRoutes(app: FastifyInstance) {
 
   app.post(`${base}/:id/reset`, async (req) => {
     const { profileId, id } = bagParams.parse(req.params);
-    return bags.reset(req.user.sub, profileId, id);
+    const { returnToStock } = bagResetSchema.parse(req.body ?? {});
+    return bags.reset(req.user.sub, profileId, id, returnToStock);
+  });
+
+  app.post(`${base}/:id/refill`, async (req) => {
+    const { profileId, id } = bagParams.parse(req.params);
+    return bags.refill(req.user.sub, profileId, id);
   });
 }

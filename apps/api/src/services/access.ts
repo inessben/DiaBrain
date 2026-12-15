@@ -1,4 +1,4 @@
-import { hasFeature, type FeatureId, type Plan } from '@diabrain/core';
+import { featuresForPlan, hasFeature, type FeatureId, type Plan } from '@diabrain/core';
 import type { CircleRole, PrismaClient } from '@prisma/client';
 import { fromDb } from '../lib/enums.js';
 import { forbidden, notFound, planRequired } from '../lib/errors.js';
@@ -18,6 +18,15 @@ export interface ProfileAccess {
   plan: Plan;
   isOwner: boolean;
   role: 'owner' | 'viewer' | 'helper' | 'guardian';
+}
+
+/** Vue d'ensemble des droits d'un utilisateur sur un profil (Mon Brain, Mode parent). */
+export interface ProfileScope extends ProfileAccess {
+  firstName: string;
+  isManagedChild: boolean;
+  /** Fonctionnalités consultables : toutes celles de l'offre pour le titulaire, le partage sinon. */
+  readable: FeatureId[];
+  canWrite: boolean;
 }
 
 const WRITE_ROLES: readonly CircleRole[] = ['HELPER', 'GUARDIAN'];
@@ -87,5 +96,62 @@ export class AccessService {
     if (!hasFeature(plan, feature)) {
       throw planRequired('Cette fonctionnalité fait partie de DiaBrain+.');
     }
+  }
+
+  /**
+   * Droits d'un utilisateur sur l'ensemble d'un profil, en une requête.
+   * Sert aux vues transverses : chaque section n'est remplie que si elle est lisible.
+   */
+  async scope(userId: string, profileId: string): Promise<ProfileScope> {
+    const profile = await this.db.profile.findUnique({
+      where: { id: profileId },
+      select: {
+        id: true,
+        ownerId: true,
+        firstName: true,
+        isManagedChild: true,
+        owner: { select: { plan: true } },
+        circle: {
+          where: { userId, acceptedAt: { not: null }, revokedAt: null },
+          select: { role: true, sharedFeatures: true },
+        },
+      },
+    });
+    if (!profile) throw notFound();
+    const plan = fromDb<Plan>(profile.owner.plan);
+    const base = {
+      profileId,
+      ownerId: profile.ownerId,
+      plan,
+      firstName: profile.firstName,
+      isManagedChild: profile.isManagedChild,
+    };
+    if (profile.ownerId === userId) {
+      return {
+        ...base,
+        isOwner: true,
+        role: 'owner',
+        readable: featuresForPlan(plan),
+        canWrite: true,
+      };
+    }
+    const member = profile.circle[0];
+    if (!member || !hasFeature(plan, 'dia-circle')) throw notFound();
+    const readable = member.sharedFeatures.filter((f): f is FeatureId =>
+      (featuresForPlan(plan) as string[]).includes(f),
+    );
+    await this.audit.record({
+      actorId: userId,
+      profileId,
+      action: 'read-shared',
+      entity: 'my-brain',
+    });
+    return {
+      ...base,
+      isOwner: false,
+      role: fromDb<ProfileAccess['role']>(member.role),
+      readable,
+      canWrite: WRITE_ROLES.includes(member.role),
+    };
   }
 }

@@ -6,12 +6,12 @@ import { conflict, notFound, planRequired } from '../../lib/errors.js';
 import type { ObjectStorage } from '../../lib/storage/types.js';
 import type { AccessService } from '../../services/access.js';
 import type { AuditService } from '../../services/audit.js';
-import type { TimelineWriter } from '../../services/timeline.js';
+import type { EventBus } from '../../services/events.js';
 
 const MB = 1024 * 1024;
 
 /** La clé de stockage reste interne : elle ne sort jamais de l'API. */
-function present({ storageKey: _key, ...doc }: VaultDocument) {
+export function presentDocument({ storageKey: _key, ...doc }: VaultDocument) {
   return mapEnums(doc, ['kind', 'scanStatus']);
 }
 
@@ -25,7 +25,7 @@ export class VaultService {
     private readonly db: PrismaClient,
     private readonly access: AccessService,
     private readonly audit: AuditService,
-    private readonly timeline: TimelineWriter,
+    private readonly events: EventBus,
     private readonly storage: ObjectStorage,
   ) {}
 
@@ -35,7 +35,7 @@ export class VaultService {
       where: { profileId, uploadedAt: { not: null } },
       orderBy: { createdAt: 'desc' },
     });
-    return docs.map(present);
+    return docs.map(presentDocument);
   }
 
   async createUpload(userId: string, profileId: string, input: VaultUploadInput) {
@@ -58,13 +58,13 @@ export class VaultService {
       contentType: input.mimeType,
       contentLength: input.sizeBytes,
     });
-    return { document: present(doc), upload };
+    return { document: presentDocument(doc), upload };
   }
 
   async complete(userId: string, profileId: string, id: string) {
     await this.access.profile(userId, profileId, 'dia-vault', 'write');
     const doc = await this.find(profileId, id);
-    if (doc.uploadedAt) return present(doc);
+    if (doc.uploadedAt) return presentDocument(doc);
     const size = await this.storage.size(doc.storageKey);
     if (size === null) throw conflict('UPLOAD_MISSING', "Le fichier n'a pas été reçu.");
     if (size !== doc.sizeBytes) {
@@ -82,10 +82,13 @@ export class VaultService {
       entity: 'VaultDocument',
       entityId: id,
     });
-    await this.timeline.add(profileId, 'dia-vault', `Document ajouté : ${saved.title}`, {
-      documentId: id,
+    await this.events.publish({
+      type: 'document.uploaded',
+      profileId,
+      actorId: userId,
+      document: saved,
     });
-    return present(saved);
+    return presentDocument(saved);
   }
 
   async download(userId: string, profileId: string, id: string) {
@@ -117,7 +120,13 @@ export class VaultService {
       entity: 'VaultDocument',
       entityId: id,
     });
-    return present(doc);
+    await this.events.publish({
+      type: 'document.updated',
+      profileId,
+      actorId: userId,
+      document: doc,
+    });
+    return presentDocument(doc);
   }
 
   async delete(userId: string, profileId: string, id: string) {
@@ -132,6 +141,15 @@ export class VaultService {
       entity: 'VaultDocument',
       entityId: id,
     });
+    if (doc.uploadedAt) {
+      await this.events.publish({
+        type: 'document.deleted',
+        profileId,
+        actorId: userId,
+        documentId: id,
+        title: doc.title,
+      });
+    }
   }
 
   private async find(profileId: string, id: string) {

@@ -11,6 +11,7 @@ import { notFound, planRequired } from '../../lib/errors.js';
 import type { ObjectStorage } from '../../lib/storage/types.js';
 import type { AccessService } from '../../services/access.js';
 import type { AuditService } from '../../services/audit.js';
+import type { EventBus } from '../../services/events.js';
 
 /** Mon Brain, Mode parent et Carte d'urgence. */
 export class ProfileService {
@@ -19,6 +20,7 @@ export class ProfileService {
     private readonly access: AccessService,
     private readonly audit: AuditService,
     private readonly storage: ObjectStorage,
+    private readonly events: EventBus,
   ) {}
 
   list(userId: string) {
@@ -43,6 +45,13 @@ export class ProfileService {
       action: 'create',
       entity: 'Profile',
       entityId: profile.id,
+    });
+    await this.events.publish({
+      type: 'profile.created',
+      profileId: profile.id,
+      actorId: userId,
+      firstName: profile.firstName,
+      isManagedChild: profile.isManagedChild,
     });
     return profile;
   }
@@ -118,6 +127,7 @@ export class ProfileService {
       entity: 'EmergencyCard',
       entityId: saved.id,
     });
+    await this.events.publish({ type: 'emergency-card.updated', profileId, actorId: userId });
     return saved;
   }
 }

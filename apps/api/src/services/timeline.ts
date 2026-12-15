@@ -1,13 +1,144 @@
 import type { FeatureId } from '@diabrain/core';
 import type { Prisma, PrismaClient } from '@prisma/client';
+import type { DomainEvent } from './events.js';
 
-/** Alimente la Timeline depuis les autres modules (titre court, charge utile minimale). */
-export class TimelineWriter {
+interface TimelineEntry {
+  feature: FeatureId;
+  title: string;
+  payload?: Prisma.InputJsonValue;
+}
+
+const REASON_LABELS = {
+  use: 'Utilisation',
+  restock: 'Réapprovisionnement',
+  scan: 'Réapprovisionnement (Brain Scan)',
+} as const;
+
+/** Traduit un événement métier en entrée de Timeline (null : rien à historiser). */
+export function toTimelineEntry(e: DomainEvent): TimelineEntry | null {
+  switch (e.type) {
+    case 'profile.created':
+      return {
+        feature: e.isManagedChild ? 'parent-mode' : 'my-brain',
+        title: `Profil créé : ${e.firstName}`,
+      };
+    case 'supply.created':
+      return {
+        feature: 'stocks',
+        title: `Ajout au stock : ${e.supply.name}`,
+        payload: { supplyItemId: e.supply.id },
+      };
+    case 'supply.deleted':
+      return {
+        feature: 'stocks',
+        title: `Retiré du stock : ${e.name}`,
+        payload: { supplyItemId: e.supplyItemId },
+      };
+    case 'stock.moved': {
+      if (e.reason !== 'use' && e.reason !== 'restock' && e.reason !== 'scan') return null;
+      const sign = e.delta > 0 ? '+' : '';
+      return {
+        feature: 'stocks',
+        title: `${REASON_LABELS[e.reason]} : ${e.supply.name} (${sign}${e.delta})`,
+        payload: { supplyItemId: e.supply.id, delta: e.delta, reason: e.reason },
+      };
+    }
+    case 'bag.checked':
+      return {
+        feature: 'ready-check',
+        title: `Ready Check : ${e.bag.name}`,
+        payload: { bagId: e.bag.id, ready: e.ready },
+      };
+    case 'bag.reset':
+      return {
+        feature: 'ready-check',
+        title: `Bag Reset : ${e.bag.name}`,
+        payload: { bagId: e.bag.id, returnedToStock: e.returnedToStock },
+      };
+    case 'bag.refilled':
+      return {
+        feature: 'smart-bags',
+        title: `Sac complété depuis le stock : ${e.bag.name}`,
+        payload: { bagId: e.bag.id, units: e.units },
+      };
+    case 'trip.created':
+      return {
+        feature: 'dia-travel',
+        title: `Voyage prévu : ${e.trip.destination}`,
+        payload: { tripId: e.trip.id },
+      };
+    case 'trip.prepared':
+      return {
+        feature: 'dia-travel',
+        title: `Voyage préparé : ${e.trip.destination}`,
+        payload: { tripId: e.trip.id, bagId: e.trip.bagId, shortfall: e.shortfall },
+      };
+    case 'trip.deleted':
+      return {
+        feature: 'dia-travel',
+        title: `Voyage annulé : ${e.destination}`,
+        payload: { tripId: e.tripId },
+      };
+    case 'document.uploaded':
+      return {
+        feature: 'dia-vault',
+        title: `Document ajouté : ${e.document.title}`,
+        payload: { documentId: e.document.id },
+      };
+    case 'document.deleted':
+      return {
+        feature: 'dia-vault',
+        title: `Document supprimé : ${e.title}`,
+        payload: { documentId: e.documentId },
+      };
+    case 'scan.completed':
+      return {
+        feature: 'brain-scan',
+        title: `Brain Scan : ${e.title}`,
+        payload: { documentId: e.documentId, suggestions: e.suggestions },
+      };
+    case 'scan.applied':
+      return {
+        feature: 'brain-scan',
+        title: `Brain Scan appliqué : ${e.title}`,
+        payload: { documentId: e.documentId, created: e.created, restocked: e.restocked },
+      };
+    case 'emergency-card.updated':
+      return { feature: 'emergency-card', title: "Carte d'urgence mise à jour" };
+    case 'emergency-share.created':
+      return { feature: 'emergency-card', title: `Lien d'urgence créé : ${e.label}` };
+    case 'emergency-share.revoked':
+      return { feature: 'emergency-card', title: `Lien d'urgence révoqué : ${e.label}` };
+    case 'circle.invited':
+      return { feature: 'dia-circle', title: 'Proche invité', payload: { memberId: e.memberId } };
+    case 'circle.accepted':
+      return {
+        feature: 'dia-circle',
+        title: 'Invitation DiaCircle acceptée',
+        payload: { memberId: e.memberId },
+      };
+    case 'circle.revoked':
+    case 'circle.left':
+      return { feature: 'dia-circle', title: 'Partage arrêté', payload: { memberId: e.memberId } };
+    default:
+      return null;
+  }
+}
+
+/** Projection des événements métier dans la Timeline (historique personnel). */
+export class TimelineProjector {
   constructor(private readonly db: PrismaClient) {}
 
-  async add(profileId: string, feature: FeatureId, title: string, payload?: Prisma.InputJsonValue) {
+  readonly handle = async (event: DomainEvent) => {
+    const entry = toTimelineEntry(event);
+    if (!entry) return;
     await this.db.timelineEvent.create({
-      data: { profileId, feature, title, payload, occurredAt: new Date() },
+      data: {
+        profileId: event.profileId,
+        actorId: event.actorId,
+        occurredAt: new Date(),
+        ...entry,
+      },
     });
-  }
+  };
 }

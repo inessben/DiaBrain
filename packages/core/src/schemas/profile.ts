@@ -29,3 +29,12 @@ export const emergencyCardSchema = z.object({
   instructions: optionalNote,
 });
 export type EmergencyCardInput = z.infer<typeof emergencyCardSchema>;
+
+/**
+ * Lien d'accès rapide à la carte d'urgence (QR code sur l'écran verrouillé, carnet scolaire…).
+ * Révocable ; le jeton n'est affiché qu'une fois.
+ */
+export const emergencyShareSchema = z.object({
+  label: nonEmptyText,
+});
+export type EmergencyShareInput = z.infer<typeof emergencyShareSchema>;

@@ -1,25 +1,60 @@
-import { PLAN_LIMITS, readyCheck, type BagInput, type BagItemInput } from '@diabrain/core';
-import type { Bag, BagActivity, BagItem, Prisma, PrismaClient } from '@prisma/client';
+import {
+  PLAN_LIMITS,
+  readyCheck,
+  refillFromStock,
+  type BagInput,
+  type BagItemInput,
+} from '@diabrain/core';
+import type { Bag, BagActivity, BagItem, Prisma, PrismaClient, SupplyItem } from '@prisma/client';
 import { mapEnums, toDb } from '../../lib/enums.js';
 import { notFound, planRequired } from '../../lib/errors.js';
 import type { AccessService } from '../../services/access.js';
 import type { AuditService } from '../../services/audit.js';
-import type { TimelineWriter } from '../../services/timeline.js';
+import type { DomainEvent, EventBus } from '../../services/events.js';
+import { moveStock } from '../../services/stock-ledger.js';
 
-type BagWithItems = Bag & { items: BagItem[] };
-const withItems = { items: { orderBy: { label: 'asc' } } } satisfies Prisma.BagInclude;
+type BagWithItems = Bag & {
+  items: (BagItem & { supplyItem: Pick<SupplyItem, 'id' | 'quantity'> | null })[];
+};
+const withItems = {
+  items: {
+    orderBy: { label: 'asc' },
+    include: { supplyItem: { select: { id: true, quantity: true } } },
+  },
+} satisfies Prisma.BagInclude;
 
-function present(bag: BagWithItems) {
-  return { ...mapEnums(bag, ['activity']), readiness: readyCheck(bag.items) };
+/**
+ * Ready Check enrichi par les stocks : pour chaque manque, ce qui est disponible à la maison.
+ * `canRefill` indique qu'un « compléter depuis le stock » ajouterait au moins une unité.
+ */
+export function presentBag(bag: BagWithItems) {
+  const { items, ...rest } = bag;
+  const readiness = readyCheck(items);
+  const stock = new Map(
+    items.flatMap((i) => (i.supplyItem ? [[i.supplyItem.id, i.supplyItem.quantity] as const] : [])),
+  );
+  const missing = readiness.missing.map((m) => ({
+    ...m,
+    inStock: m.supplyItemId ? (stock.get(m.supplyItemId) ?? 0) : null,
+  }));
+  return {
+    ...mapEnums(rest, ['activity']),
+    items: items.map(({ supplyItem: _s, ...i }) => i),
+    readiness: {
+      ...readiness,
+      missing,
+      canRefill: refillFromStock(items, stock).length > 0,
+    },
+  };
 }
 
-/** Smart Bags, Ready Check & Bag Reset. */
+/** Smart Bags, Ready Check & Bag Reset, reliés à la gestion des stocks. */
 export class BagService {
   constructor(
     private readonly db: PrismaClient,
     private readonly access: AccessService,
     private readonly audit: AuditService,
-    private readonly timeline: TimelineWriter,
+    private readonly events: EventBus,
   ) {}
 
   async list(userId: string, profileId: string) {
@@ -29,12 +64,12 @@ export class BagService {
       include: withItems,
       orderBy: { name: 'asc' },
     });
-    return bags.map(present);
+    return bags.map(presentBag);
   }
 
   async get(userId: string, profileId: string, id: string) {
     await this.access.profile(userId, profileId, 'smart-bags', 'read');
-    return present(await this.find(profileId, id));
+    return presentBag(await this.find(profileId, id));
   }
 
   async create(userId: string, profileId: string, input: BagInput) {
@@ -60,7 +95,7 @@ export class BagService {
       entity: 'Bag',
       entityId: bag.id,
     });
-    return present(bag);
+    return presentBag(bag);
   }
 
   /** `items`, s'il est fourni, remplace la composition du sac. */
@@ -84,7 +119,7 @@ export class BagService {
       entity: 'Bag',
       entityId: id,
     });
-    return present(bag);
+    return presentBag(bag);
   }
 
   async delete(userId: string, profileId: string, id: string) {
@@ -112,40 +147,127 @@ export class BagService {
     const bag = await this.find(profileId, bagId);
     if (!bag.items.some((i) => i.id === itemId)) throw notFound();
     await this.db.bagItem.update({ where: { id: itemId }, data: { packedQuantity } });
-    return present(await this.find(profileId, bagId));
+    return presentBag(await this.find(profileId, bagId));
   }
 
   /** Ready Check : enregistre la vérification et retourne ce qui manque. */
   async check(userId: string, profileId: string, id: string) {
     await this.access.profile(userId, profileId, 'ready-check', 'write');
     await this.find(profileId, id);
-    const bag = await this.db.bag.update({
-      where: { id },
-      data: { lastCheckAt: new Date() },
-      include: withItems,
-    });
-    const result = present(bag);
-    await this.timeline.add(profileId, 'ready-check', `Ready Check : ${bag.name}`, {
-      bagId: id,
+    await this.db.bag.update({ where: { id }, data: { lastCheckAt: new Date() } });
+    const result = presentBag(await this.find(profileId, id));
+    await this.events.publish({
+      type: 'bag.checked',
+      profileId,
+      actorId: userId,
+      bag: result,
       ready: result.readiness.ready,
     });
     return result;
   }
 
-  /** Bag Reset : vide le sac en conservant sa composition. */
-  async reset(userId: string, profileId: string, id: string) {
+  /**
+   * Compléter le sac depuis le stock : les articles liés à un consommable sont remplis dans
+   * la limite du stock ; le stock diminue d'autant (mouvement « pack »).
+   */
+  async refill(userId: string, profileId: string, id: string) {
     await this.access.profile(userId, profileId, 'ready-check', 'write');
-    await this.find(profileId, id);
-    const bag = await this.db.bag.update({
-      where: { id },
-      data: {
-        lastResetAt: new Date(),
-        items: { updateMany: { where: {}, data: { packedQuantity: 0 } } },
-      },
-      include: withItems,
+    await this.access.profile(userId, profileId, 'stocks', 'write');
+    const moves = await this.db.$transaction(async (tx) => {
+      const bag = await tx.bag.findFirst({ where: { id, profileId }, include: withItems });
+      if (!bag) throw notFound();
+      const stock = new Map(
+        bag.items.flatMap((i) =>
+          i.supplyItem ? [[i.supplyItem.id, i.supplyItem.quantity] as const] : [],
+        ),
+      );
+      const out: { supply: SupplyItem; delta: number }[] = [];
+      for (const move of refillFromStock(bag.items, stock)) {
+        const supply = await moveStock(tx, {
+          profileId,
+          supplyItemId: move.supplyItemId,
+          delta: -move.quantity,
+          reason: 'pack',
+          note: bag.name,
+          actorId: userId,
+        });
+        await tx.bagItem.update({
+          where: { id: bag.items[move.itemIndex]!.id },
+          data: { packedQuantity: { increment: move.quantity } },
+        });
+        out.push({ supply, delta: -move.quantity });
+      }
+      return out;
     });
-    await this.timeline.add(profileId, 'ready-check', `Bag Reset : ${bag.name}`, { bagId: id });
-    return present(bag);
+    const bag = await this.find(profileId, id);
+    const events: DomainEvent[] = moves.map(({ supply, delta }) => ({
+      type: 'stock.moved',
+      profileId,
+      actorId: userId,
+      supply,
+      delta,
+      reason: 'pack',
+    }));
+    if (moves.length > 0) {
+      const units = moves.reduce((n, m) => n - m.delta, 0);
+      events.push({ type: 'bag.refilled', profileId, actorId: userId, bag, units });
+    }
+    await this.events.publish(...events);
+    return presentBag(bag);
+  }
+
+  /**
+   * Bag Reset : vide le sac en conservant sa composition. Avec `returnToStock`, ce qui reste
+   * dans le sac retourne au stock (mouvement « unpack ») ; sinon il est considéré comme utilisé.
+   */
+  async reset(userId: string, profileId: string, id: string, returnToStock = false) {
+    await this.access.profile(userId, profileId, 'ready-check', 'write');
+    if (returnToStock) await this.access.profile(userId, profileId, 'stocks', 'write');
+    const current = await this.find(profileId, id);
+    const supplies = await this.db.$transaction(async (tx) => {
+      const out: { supply: SupplyItem; delta: number }[] = [];
+      if (returnToStock) {
+        for (const item of current.items) {
+          if (!item.supplyItemId || item.packedQuantity <= 0) continue;
+          const supply = await moveStock(tx, {
+            profileId,
+            supplyItemId: item.supplyItemId,
+            delta: item.packedQuantity,
+            reason: 'unpack',
+            note: current.name,
+            actorId: userId,
+          });
+          out.push({ supply, delta: item.packedQuantity });
+        }
+      }
+      await tx.bag.update({
+        where: { id },
+        data: {
+          lastResetAt: new Date(),
+          items: { updateMany: { where: {}, data: { packedQuantity: 0 } } },
+        },
+      });
+      return out;
+    });
+    const bag = await this.find(profileId, id);
+    await this.events.publish(
+      ...supplies.map(({ supply, delta }): DomainEvent => ({
+        type: 'stock.moved',
+        profileId,
+        actorId: userId,
+        supply,
+        delta,
+        reason: 'unpack',
+      })),
+      {
+        type: 'bag.reset',
+        profileId,
+        actorId: userId,
+        bag,
+        returnedToStock: supplies.reduce((n, s) => n + s.delta, 0),
+      },
+    );
+    return presentBag(bag);
   }
 
   private async find(profileId: string, id: string): Promise<BagWithItems> {

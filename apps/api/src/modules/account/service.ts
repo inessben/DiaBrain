@@ -74,6 +74,8 @@ export class AccountService {
             documents: { omit: { storageKey: true } },
             timeline: true,
             circle: true,
+            stockMovements: true,
+            emergencyShares: { omit: { tokenHash: true } },
           },
         },
       },

@@ -7,6 +7,7 @@ import { BagService } from '../modules/bags/service.js';
 import { BrainService } from '../modules/brain/service.js';
 import { CatalogService } from '../modules/catalog/service.js';
 import { CircleService } from '../modules/circle/service.js';
+import { DeviceService } from '../modules/devices/service.js';
 import { EmergencyService } from '../modules/emergency/service.js';
 import { ProfileService } from '../modules/profiles/service.js';
 import { ReminderService } from '../modules/reminders/service.js';
@@ -60,6 +61,7 @@ export function createServices({ db, env, storage, signAccessToken }: ServiceDep
     circle: new CircleService(db, access, audit, events),
     brain: new BrainService(db, access),
     catalog: new CatalogService(db),
+    devices: new DeviceService(db, access, audit, events),
   };
 }
 

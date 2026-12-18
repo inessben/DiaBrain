@@ -100,50 +100,58 @@ export class BrainService {
     const profileId = scope.profileId;
     const soon = new Date(now.getTime() + DOCUMENT_WATCH_DAYS * DAY_MS);
 
-    const [supplies, bags, reminders, trip, documents, card, timeline] = await Promise.all([
-      can('stocks')
-        ? this.db.supplyItem.findMany({ where: { profileId }, orderBy: { name: 'asc' } })
-        : null,
-      can('smart-bags')
-        ? this.db.bag.findMany({
-            where: { profileId },
-            include: {
-              items: {
-                orderBy: { label: 'asc' },
-                include: { supplyItem: { select: { id: true, quantity: true } } },
+    const [supplies, bags, reminders, trip, documents, card, devices, timeline] = await Promise.all(
+      [
+        can('stocks')
+          ? this.db.supplyItem.findMany({ where: { profileId }, orderBy: { name: 'asc' } })
+          : null,
+        can('smart-bags')
+          ? this.db.bag.findMany({
+              where: { profileId },
+              include: {
+                items: {
+                  orderBy: { label: 'asc' },
+                  include: { supplyItem: { select: { id: true, quantity: true } } },
+                },
               },
-            },
-            orderBy: { name: 'asc' },
-          })
-        : null,
-      can('reminders') ? this.db.reminder.findMany({ where: { profileId, active: true } }) : null,
-      can('dia-travel')
-        ? this.db.trip.findFirst({
-            where: { profileId, endDate: { gte: now } },
-            orderBy: { startDate: 'asc' },
-          })
-        : undefined,
-      can('dia-vault')
-        ? this.db.vaultDocument.findMany({
-            where: {
-              profileId,
-              uploadedAt: { not: null },
-              OR: [{ expiresAt: { lte: soon } }, { kind: 'SCHOOL_PLAN' }],
-            },
-            orderBy: { expiresAt: 'asc' },
-          })
-        : null,
-      can('emergency-card')
-        ? this.db.emergencyCard.findUnique({ where: { profileId }, include: { contacts: true } })
-        : undefined,
-      can('timeline')
-        ? this.db.timelineEvent.findMany({
-            where: { profileId, ...(!scope.isOwner && { feature: { in: scope.readable } }) },
-            orderBy: { occurredAt: 'desc' },
-            take: 5,
-          })
-        : null,
-    ]);
+              orderBy: { name: 'asc' },
+            })
+          : null,
+        can('reminders') ? this.db.reminder.findMany({ where: { profileId, active: true } }) : null,
+        can('dia-travel')
+          ? this.db.trip.findFirst({
+              where: { profileId, endDate: { gte: now } },
+              orderBy: { startDate: 'asc' },
+            })
+          : undefined,
+        can('dia-vault')
+          ? this.db.vaultDocument.findMany({
+              where: {
+                profileId,
+                uploadedAt: { not: null },
+                OR: [{ expiresAt: { lte: soon } }, { kind: 'SCHOOL_PLAN' }],
+              },
+              orderBy: { expiresAt: 'asc' },
+            })
+          : null,
+        can('emergency-card')
+          ? this.db.emergencyCard.findUnique({ where: { profileId }, include: { contacts: true } })
+          : undefined,
+        can('equipment-catalog')
+          ? this.db.profileDevice.findMany({
+              where: { profileId, OR: [{ endedAt: null }, { endedAt: { gt: now } }] },
+              select: { brand: true, model: true },
+            })
+          : [],
+        can('timeline')
+          ? this.db.timelineEvent.findMany({
+              where: { profileId, ...(!scope.isOwner && { feature: { in: scope.readable } }) },
+              orderBy: { occurredAt: 'desc' },
+              take: 5,
+            })
+          : null,
+      ],
+    );
 
     const stockView = supplies?.map((s) => presentSupply(s, now)) ?? null;
     const bagView =
@@ -174,6 +182,18 @@ export class BrainService {
             exists: Boolean(card),
             gaps: emergencyCardGaps(card),
             updatedAt: card?.updatedAt ?? null,
+            // Matériel en cours d'utilisation absent de la carte : à y reporter (un tiers
+            // doit savoir qu'une pompe ou un capteur est porté).
+            suggestedEquipment: devices
+              .map((d) =>
+                d.model.toLowerCase().startsWith(d.brand.toLowerCase())
+                  ? d.model
+                  : `${d.brand} ${d.model}`,
+              )
+              .filter(
+                (name) =>
+                  !card?.equipment.some((e) => e.toLowerCase().includes(name.toLowerCase())),
+              ),
           };
     const plan = trip ? await computeTravelPlan(this.db, scope, trip) : null;
     const tripView =

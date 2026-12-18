@@ -1,4 +1,4 @@
-import { PLAN_LIMITS, featuresForPlan, type Plan } from '@diabrain/core';
+import { PLAN_LIMITS, countryName, featuresForPlan, regionOf, type Plan } from '@diabrain/core';
 import type { PrismaClient } from '@prisma/client';
 import { verifyPassword } from '../../lib/crypto.js';
 import { fromDb } from '../../lib/enums.js';
@@ -22,6 +22,7 @@ export class AccountService {
         id: true,
         email: true,
         plan: true,
+        country: true,
         createdAt: true,
         profiles: {
           select: { id: true, firstName: true, isManagedChild: true },
@@ -43,6 +44,7 @@ export class AccountService {
       id: user.id,
       email: user.email,
       plan,
+      region: this.presentRegion(user.country),
       createdAt: user.createdAt,
       features: featuresForPlan(plan),
       limits: Object.fromEntries(Object.entries(PLAN_LIMITS[plan]).map(([k, v]) => [k, finite(v)])),
@@ -63,6 +65,7 @@ export class AccountService {
         id: true,
         email: true,
         plan: true,
+        country: true,
         createdAt: true,
         profiles: {
           include: {
@@ -76,12 +79,31 @@ export class AccountService {
             circle: true,
             stockMovements: true,
             emergencyShares: { omit: { tokenHash: true } },
+            devices: true,
           },
         },
       },
     });
     if (!user) throw notFound();
     return { exportedAt: new Date(), user };
+  }
+
+  /** Choix de la région : le pays filtre le catalogue (disponibilités, compatibilités). */
+  async setRegion(userId: string, country: string) {
+    await this.db.user.update({ where: { id: userId }, data: { country } });
+    await this.audit.record({
+      actorId: userId,
+      action: 'update',
+      entity: 'User',
+      entityId: userId,
+    });
+    return this.presentRegion(country);
+  }
+
+  private presentRegion(country: string | null) {
+    return country
+      ? { country, countryName: countryName(country), region: regionOf(country) }
+      : null;
   }
 
   /** RGPD — droit à l'effacement : compte, profils, données et fichiers. Confirmation par mot de passe. */

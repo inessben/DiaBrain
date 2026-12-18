@@ -25,6 +25,8 @@ model User {
   /// Empreinte scrypt (jamais le mot de passe en clair).
   passwordHash String
   plan         Plan           @default(FREE)
+  /// Pays choisi (ISO 3166-1 alpha-2) : filtre le catalogue (disponibilités, compatibilités).
+  country      String?        @db.Char(2)
   createdAt    DateTime       @default(now())
   updatedAt    DateTime       @updatedAt
   // Mon Brain : un compte peut gérer son profil et ceux de ses enfants (Mode parent).
@@ -88,6 +90,7 @@ model Profile {
   circle          CircleMember[]
   stockMovements  StockMovement[]
   emergencyShares EmergencyShare[]
+  devices         ProfileDevice[]
 
   @@index([ownerId])
 }
@@ -361,29 +364,189 @@ model CircleMember {
   @@index([invitedEmail])
 }
 
-/// Catalogue matériel : équipements DT1.
-model CatalogItem {
-  id             String                 @id @default(cuid())
-  brand          String
-  model          String
-  category       SupplyCategory
-  description    String?
-  supplies       SupplyItem[]
-  compatibleWith CatalogCompatibility[] @relation("CompatibilitySource")
-  compatibleFrom CatalogCompatibility[] @relation("CompatibilityTarget")
-
-  @@unique([brand, model])
+enum DeviceKind {
+  CGM_SENSOR
+  BG_METER
+  CGM_READER
+  INSULIN_PUMP
+  PATCH_PUMP
+  SMART_PEN
+  PEN_CAP
+  AID_ALGORITHM
+  APP
+  ACCESSORY
+  CONSUMABLE
 }
 
-/// Compatibilités vérifiées entre deux équipements, avec leur source.
-model CatalogCompatibility {
-  id         String      @id @default(cuid())
-  sourceId   String
-  source     CatalogItem @relation("CompatibilitySource", fields: [sourceId], references: [id], onDelete: Cascade)
-  targetId   String
-  target     CatalogItem @relation("CompatibilityTarget", fields: [targetId], references: [id], onDelete: Cascade)
-  verifiedAt DateTime
-  sourceRef  String
+/// UNVERIFIED : sans source (jamais exposé). DRAFT : sourcé, relecture professionnelle en
+/// attente. REVIEWED : sourcé et relu.
+enum ReviewStatus {
+  UNVERIFIED
+  DRAFT
+  REVIEWED
+}
 
-  @@unique([sourceId, targetId])
+enum SourceKind {
+  MANUFACTURER
+  REGULATOR
+  HEALTH_AUTHORITY
+  CLINICAL
+  OTHER
+}
+
+enum AvailabilityStatus {
+  AVAILABLE
+  NOT_AVAILABLE
+  ANNOUNCED
+  DISCONTINUED
+}
+
+enum CompatibilityStatus {
+  COMPATIBLE
+  INCOMPATIBLE
+}
+
+enum VersionType {
+  HARDWARE
+  FIRMWARE
+  SOFTWARE
+  APP
+}
+
+/// Source d'un fait du catalogue (notice, page fabricant, avis d'une autorité…).
+/// Aucun fait du catalogue n'existe sans source.
+model CatalogSource {
+  id              String                 @id
+  title           String
+  publisher       String
+  url             String
+  kind            SourceKind
+  publishedAt     DateTime?
+  accessedAt      DateTime
+  items           CatalogItem[]
+  specs           CatalogSpec[]
+  versions        CatalogVersion[]
+  availability    CatalogAvailability[]
+  compatibilities CatalogCompatibility[]
+}
+
+/// Catalogue matériel : équipements DT1. Identifiant lisible et stable (« dexcom-g7 »),
+/// fixé par le jeu de données importé (apps/api/catalog/catalog.json).
+model CatalogItem {
+  id             String                 @id @default(cuid())
+  kind           DeviceKind             @default(ACCESSORY)
+  brand          String
+  model          String
+  manufacturer   String?
+  /// Catégorie de stock correspondante (relie un consommable au catalogue).
+  category       SupplyCategory
+  description    String?
+  reviewStatus   ReviewStatus           @default(UNVERIFIED)
+  sourceId       String?
+  source         CatalogSource?         @relation(fields: [sourceId], references: [id])
+  discontinuedAt DateTime?
+  updatedAt      DateTime               @default(now()) @updatedAt
+  supplies       SupplyItem[]
+  specs          CatalogSpec[]
+  versions       CatalogVersion[]
+  availability   CatalogAvailability[]
+  compatibleA    CatalogCompatibility[] @relation("CompatibilityA")
+  compatibleB    CatalogCompatibility[] @relation("CompatibilityB")
+  compatibleVia  CatalogCompatibility[] @relation("CompatibilityVia")
+  profileDevices ProfileDevice[]
+
+  @@unique([brand, model])
+  @@index([kind, reviewStatus])
+}
+
+/// Caractéristique d'un appareil (logistique et usage, jamais un paramètre thérapeutique).
+model CatalogSpec {
+  id       String        @id @default(cuid())
+  itemId   String
+  item     CatalogItem   @relation(fields: [itemId], references: [id], onDelete: Cascade)
+  key      String
+  value    Json
+  sourceId String
+  source   CatalogSource @relation(fields: [sourceId], references: [id])
+
+  @@unique([itemId, key])
+}
+
+/// Versions matérielles et logicielles documentées.
+model CatalogVersion {
+  id         String        @id @default(cuid())
+  itemId     String
+  item       CatalogItem   @relation(fields: [itemId], references: [id], onDelete: Cascade)
+  type       VersionType
+  version    String
+  releasedAt DateTime?
+  notes      String?
+  sourceId   String
+  source     CatalogSource @relation(fields: [sourceId], references: [id])
+
+  @@unique([itemId, type, version])
+}
+
+/// Disponibilité par pays (ISO 3166-1 alpha-2). Absence de ligne : disponibilité inconnue.
+model CatalogAvailability {
+  id       String             @id @default(cuid())
+  itemId   String
+  item     CatalogItem        @relation(fields: [itemId], references: [id], onDelete: Cascade)
+  country  String             @db.Char(2)
+  status   AvailabilityStatus
+  notes    String?
+  sourceId String
+  source   CatalogSource      @relation(fields: [sourceId], references: [id])
+
+  @@unique([itemId, country])
+  @@index([country, status])
+}
+
+/// Compatibilité (ou incompatibilité) documentée entre deux équipements, éventuellement
+/// au sein d'un système (via), limitée aux pays couverts par la source.
+/// Absence de ligne : compatibilité inconnue, jamais supposée.
+model CatalogCompatibility {
+  id                 String              @id @default(cuid())
+  itemAId            String
+  itemA              CatalogItem         @relation("CompatibilityA", fields: [itemAId], references: [id], onDelete: Cascade)
+  itemBId            String
+  itemB              CatalogItem         @relation("CompatibilityB", fields: [itemBId], references: [id], onDelete: Cascade)
+  viaId              String?
+  via                CatalogItem?        @relation("CompatibilityVia", fields: [viaId], references: [id], onDelete: Cascade)
+  status             CompatibilityStatus
+  countries          String[]
+  regionalVariations Boolean             @default(false)
+  minVersionA        String?
+  minVersionB        String?
+  validFrom          DateTime?
+  validUntil         DateTime?
+  notes              String?
+  reviewStatus       ReviewStatus
+  sourceId           String
+  source             CatalogSource       @relation(fields: [sourceId], references: [id])
+
+  @@index([itemAId])
+  @@index([itemBId])
+}
+
+/// Mon matériel : appareils utilisés par un profil, issus du catalogue ou personnalisés
+/// (hors catalogue : type, marque et modèle saisis par l'utilisateur).
+model ProfileDevice {
+  id              String       @id @default(cuid())
+  profileId       String
+  profile         Profile      @relation(fields: [profileId], references: [id], onDelete: Cascade)
+  catalogItemId   String?
+  catalogItem     CatalogItem? @relation(fields: [catalogItemId], references: [id], onDelete: SetNull)
+  kind            DeviceKind
+  brand           String
+  model           String
+  custom          Boolean      @default(false)
+  softwareVersion String?
+  startedAt       DateTime?
+  endedAt         DateTime?
+  notes           String?
+  createdAt       DateTime     @default(now())
+  updatedAt       DateTime     @updatedAt
+
+  @@index([profileId])
 }

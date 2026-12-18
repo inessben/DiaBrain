@@ -20,7 +20,8 @@ Réduire la charge mentale liée au DT1 en centralisant l'organisation quotidien
 - **DiaCircle** : partage avec les proches.
 - **Mode parent** : accompagnement d'un enfant.
 - **Carte d'urgence** : informations essentielles accessibles rapidement.
-- **Catalogue matériel** : équipements DT1 et compatibilités vérifiées.
+- **Catalogue matériel** : dispositifs DT1, caractéristiques, versions, compatibilités et
+  disponibilités par pays, chaque fait sourcé ; équipements personnalisés ; choix de la région.
 
 ## Plateformes
 
@@ -54,7 +55,7 @@ pnpm install
 cp .env.example .env          # puis remplacer chaque « change-me »
 pnpm db:up                    # PostgreSQL + stockage S3 local
 pnpm db:migrate               # migrations
-pnpm db:seed                  # données fictives de développement
+pnpm db:seed                  # catalogue sourcé + données fictives de développement
 pnpm dev                      # API :4000, web :3000, Expo
 ```
 

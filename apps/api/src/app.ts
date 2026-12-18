@@ -12,6 +12,7 @@ import { bagRoutes } from './modules/bags/routes.js';
 import { brainRoutes } from './modules/brain/routes.js';
 import { catalogRoutes } from './modules/catalog/routes.js';
 import { circleRoutes } from './modules/circle/routes.js';
+import { deviceRoutes } from './modules/devices/routes.js';
 import { emergencyRoutes } from './modules/emergency/routes.js';
 import { profileRoutes } from './modules/profiles/routes.js';
 import { reminderRoutes } from './modules/reminders/routes.js';
@@ -97,6 +98,7 @@ export async function buildApp(env: Env, deps: AppDeps = {}) {
       await v1.register(timelineRoutes);
       await v1.register(circleRoutes);
       await v1.register(catalogRoutes);
+      await v1.register(deviceRoutes);
     },
     { prefix: '/v1' },
   );

@@ -6,7 +6,9 @@ import {
   PLAN_LIMITS,
   PLANS,
   featuresForPlan,
+  regionDirectory,
 } from '@diabrain/core';
+import { z } from 'zod';
 
 /** Routes publiques décrivant le produit : utilisées par les clients au démarrage. */
 export async function metaRoutes(app: FastifyInstance) {
@@ -24,6 +26,14 @@ export async function metaRoutes(app: FastifyInstance) {
   });
 
   app.get('/v1/features', async () => ({ features: FEATURES, disclaimer: MEDICAL_DISCLAIMER }));
+
+  // Choix de la région : régions du monde et pays, noms dans la langue demandée.
+  app.get('/v1/regions', async (req) => {
+    const { locale } = z
+      .object({ locale: z.enum(['fr', 'en', 'es', 'de', 'it', 'pt', 'ar']).default('fr') })
+      .parse(req.query);
+    return { regions: regionDirectory(locale) };
+  });
 
   app.get('/v1/plans', async () => ({
     plans: PLANS.map((plan) => ({

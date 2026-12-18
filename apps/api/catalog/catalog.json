@@ -1,0 +1,806 @@
+{
+  "version": 1,
+  "sources": [
+    {
+      "id": "omnipod-us-sensors",
+      "title": "Omnipod 5 and CGM Sensor Integrations",
+      "publisher": "Insulet",
+      "url": "https://www.omnipod.com/what-is-omnipod/omnipod-5/sensors",
+      "kind": "manufacturer",
+      "accessedAt": "2026-12-18"
+    },
+    {
+      "id": "omnipod-us-prescribe",
+      "title": "Prescribing the Omnipod 5 Automated Insulin Delivery System",
+      "publisher": "Insulet",
+      "url": "https://www.omnipod.com/hcp/insurance-coverage/how-to-prescribe/omnipod-5",
+      "kind": "manufacturer",
+      "accessedAt": "2026-12-18"
+    },
+    {
+      "id": "omnipod-gb-changing-sensors",
+      "title": "Omnipod 5 is now compatible with Dexcom G6, G7 and FreeStyle Libre 2 Plus Sensors",
+      "publisher": "Insulet",
+      "url": "https://www.omnipod.com/en-gb/changingsensors",
+      "kind": "manufacturer",
+      "accessedAt": "2026-12-18"
+    },
+    {
+      "id": "omnipod-au-changing-sensors",
+      "title": "Omnipod 5 is now compatible with Dexcom G6, Dexcom G7 and FreeStyle Libre 2 Plus",
+      "publisher": "Insulet",
+      "url": "https://www.omnipod.com/en-au/changingsensors",
+      "kind": "manufacturer",
+      "accessedAt": "2026-12-18"
+    },
+    {
+      "id": "omnipod-ca-hcp",
+      "title": "Say Hello to Omnipod 5",
+      "publisher": "Insulet",
+      "url": "https://www.omnipod.com/en-ca/hcp/products/omnipod-5-power-of-the-pod",
+      "kind": "manufacturer",
+      "accessedAt": "2026-12-18"
+    },
+    {
+      "id": "insulet-fr-launch-2024",
+      "title": "Insulet Announces Omnipod 5 Launch in France and U.S. Innovation Updates",
+      "publisher": "Insulet (Business Wire)",
+      "url": "https://www.businesswire.com/news/home/20240620692555/en/Insulet-Announces-Omnipod-5-Launch-in-France-and-U.S.-Innovation-Updates",
+      "kind": "manufacturer",
+      "publishedAt": "2024-06-20",
+      "accessedAt": "2026-12-18"
+    },
+    {
+      "id": "has-omnipod5-dexcom-g6-2024",
+      "title": "OMNIPOD 5 (pompe à insuline et contrôleur OMNIPOD 5 + système de mesure du glucose interstitiel DEXCOM G6)",
+      "publisher": "Haute Autorité de santé",
+      "url": "https://has-sante.fr/jcms/p_3496700/fr/omnipod-5-pompe-a-insuline-et-controleur-omnipod-5-systeme-de-mesure-du-glucose-interstitiel-dexcom-g6",
+      "kind": "health-authority",
+      "publishedAt": "2024-01-30",
+      "accessedAt": "2026-12-18"
+    },
+    {
+      "id": "has-omnipod5-dexcom-g7-2025",
+      "title": "Avis CNEDIMTS 7708 — OMNIPOD 5 DEXCOM G7",
+      "publisher": "Haute Autorité de santé",
+      "url": "https://www.has-sante.fr/upload/docs/evamed/CNEDIMTS-7708_OMNIPOD_5_DEXCOM_G7_14%20janvier%202025_7708_avis.pdf",
+      "kind": "health-authority",
+      "publishedAt": "2025-01-14",
+      "accessedAt": "2026-12-18"
+    },
+    {
+      "id": "dexcom-de-omnipod-g7",
+      "title": "Omnipod und Dexcom G7 in Deutschland verbunden",
+      "publisher": "Dexcom",
+      "url": "https://www.dexcom.com/de-DE/press-release/omnipod-und-dexcom-g7-in-deutschland-verbunden",
+      "kind": "manufacturer",
+      "accessedAt": "2026-12-18"
+    },
+    {
+      "id": "dexcom-se-omnipod-g7",
+      "title": "Dexcom G7 ansluter nu sömlöst till Omnipod 5",
+      "publisher": "Dexcom",
+      "url": "https://www.dexcom.com/sv-se/integrations-and-connections/insulin-pumps/g7/omnipod-5",
+      "kind": "manufacturer",
+      "accessedAt": "2026-12-18"
+    },
+    {
+      "id": "dexcom-dk-omnipod-g7",
+      "title": "Dexcom G7 opretter forbindelse til Omnipod 5",
+      "publisher": "Dexcom",
+      "url": "https://www.dexcom.com/da-dk/integrations-and-connections/insulin-pumps/g7/omnipod-5",
+      "kind": "manufacturer",
+      "accessedAt": "2026-12-18"
+    },
+    {
+      "id": "dexcom-be-omnipod-g7",
+      "title": "Dexcom G7 maakt nu verbinding met Omnipod 5",
+      "publisher": "Dexcom",
+      "url": "https://www.dexcom.com/nl-be/omnipod-5-dexcom-g7",
+      "kind": "manufacturer",
+      "accessedAt": "2026-12-18"
+    },
+    {
+      "id": "dexcom-g7-wear",
+      "title": "How long can I wear the Dexcom G7 CGM sensor?",
+      "publisher": "Dexcom",
+      "url": "https://www.dexcom.com/en-us/faqs/how-long-can-i-wear-the-sensor",
+      "kind": "manufacturer",
+      "accessedAt": "2026-12-18"
+    },
+    {
+      "id": "dexcom-g7-15-day-faq",
+      "title": "How is the Dexcom G7 15 Day system different from the Dexcom G7 system?",
+      "publisher": "Dexcom",
+      "url": "https://www.dexcom.com/en-us/faqs/how-is-dexcom-g7-15-day-different-g7-cgm",
+      "kind": "manufacturer",
+      "accessedAt": "2026-12-18"
+    },
+    {
+      "id": "dexcom-g7-15-day-warmup",
+      "title": "Why does Dexcom G7 15 Day require a 60-minute warm up?",
+      "publisher": "Dexcom",
+      "url": "https://www.dexcom.com/en-us/faqs/why-does-dexcom-g7-15-day-require-60-minute-warm-up",
+      "kind": "manufacturer",
+      "accessedAt": "2026-12-18"
+    },
+    {
+      "id": "dexcom-gb-dana-camaps",
+      "title": "Connect with Dana CamAPS FX",
+      "publisher": "Dexcom",
+      "url": "https://www.dexcom.com/en-gb/integrations-and-connectivity/insulin-pumps/dana-camaps-fx",
+      "kind": "manufacturer",
+      "accessedAt": "2026-12-18"
+    },
+    {
+      "id": "minimed-compare-cgm-us",
+      "title": "MiniMed continuous glucose monitors (CGM) comparison",
+      "publisher": "MiniMed",
+      "url": "https://www.minimed.com/en-us/products/compare-continuous-glucose-monitors",
+      "kind": "manufacturer",
+      "accessedAt": "2026-12-18"
+    },
+    {
+      "id": "minimed-simplera-sync",
+      "title": "Get to know the Simplera Sync sensor",
+      "publisher": "MiniMed",
+      "url": "https://www.minimed.com/en-us/loop-blog/meet-simplera-sync-sensor",
+      "kind": "manufacturer",
+      "accessedAt": "2026-12-18"
+    },
+    {
+      "id": "tandem-dexcom-compat-gb",
+      "title": "Dexcom CGM Compatibility",
+      "publisher": "Tandem Diabetes Care",
+      "url": "https://www.tandemdiabetes.com/en-GB/support/cgm-compatibility/dexcom-cgm",
+      "kind": "manufacturer",
+      "accessedAt": "2026-12-18"
+    },
+    {
+      "id": "tandem-libre-compat",
+      "title": "FreeStyle Libre Sensor Compatibility",
+      "publisher": "Tandem Diabetes Care",
+      "url": "https://www.tandemdiabetes.com/support/cgm-compatibility/freestyle-libre-cgm",
+      "kind": "manufacturer",
+      "accessedAt": "2026-12-18"
+    },
+    {
+      "id": "tandem-control-iq-plus",
+      "title": "Control-IQ+ Technology: Intelligent Technology, Optimized Outcomes",
+      "publisher": "Tandem Diabetes Care",
+      "url": "https://www.tandemdiabetes.com/healthcare-professionals/learning-center/control-iq-technology-intelligent-technology-optimized-outcomes",
+      "kind": "manufacturer",
+      "accessedAt": "2026-12-18"
+    },
+    {
+      "id": "camdiab-faq",
+      "title": "CamAPS FX — FAQ",
+      "publisher": "CamDiab",
+      "url": "https://camdiab.com/faq",
+      "kind": "manufacturer",
+      "accessedAt": "2026-12-18"
+    },
+    {
+      "id": "mylife-loop",
+      "title": "mylife Loop",
+      "publisher": "mylife Diabetescare",
+      "url": "https://www.mylife-diabetescare.com/en/mylife-loop.html",
+      "kind": "manufacturer",
+      "accessedAt": "2026-12-18"
+    },
+    {
+      "id": "novo-novopen-apps",
+      "title": "NovoPen 6 and NovoPen Echo Plus — compatible apps",
+      "publisher": "Novo Nordisk",
+      "url": "https://www.novonordisk.com/novopenapps",
+      "kind": "manufacturer",
+      "accessedAt": "2026-12-18"
+    },
+    {
+      "id": "novo-novopen-6",
+      "title": "NovoPen 6",
+      "publisher": "Novo Nordisk",
+      "url": "https://www.novonordisk.com/our-products/smart-pens/novopen-6.html",
+      "kind": "manufacturer",
+      "accessedAt": "2026-12-18"
+    }
+  ],
+  "items": [
+    {
+      "id": "omnipod-5",
+      "kind": "patch-pump",
+      "brand": "Omnipod",
+      "model": "Omnipod 5",
+      "manufacturer": "Insulet",
+      "supplyCategory": "pump-consumable",
+      "description": "Système d'administration automatisée de l'insuline avec pompe patch (Pod).",
+      "reviewStatus": "draft",
+      "source": "omnipod-us-sensors",
+      "availability": [
+        { "country": "US", "status": "available", "source": "omnipod-us-prescribe" },
+        { "country": "FR", "status": "available", "source": "insulet-fr-launch-2024" },
+        { "country": "GB", "status": "available", "source": "omnipod-gb-changing-sensors" },
+        { "country": "AU", "status": "available", "source": "omnipod-au-changing-sensors" },
+        { "country": "CA", "status": "available", "source": "omnipod-ca-hcp" }
+      ]
+    },
+    {
+      "id": "dexcom-g6",
+      "kind": "cgm-sensor",
+      "brand": "Dexcom",
+      "model": "G6",
+      "manufacturer": "Dexcom",
+      "supplyCategory": "sensor",
+      "reviewStatus": "draft",
+      "source": "dexcom-gb-dana-camaps"
+    },
+    {
+      "id": "dexcom-g7",
+      "kind": "cgm-sensor",
+      "brand": "Dexcom",
+      "model": "G7",
+      "manufacturer": "Dexcom",
+      "supplyCategory": "sensor",
+      "reviewStatus": "draft",
+      "source": "dexcom-g7-wear",
+      "specs": [
+        { "key": "wearDays", "value": 10, "source": "dexcom-g7-wear" },
+        { "key": "gracePeriodHours", "value": 12, "source": "dexcom-g7-wear" }
+      ]
+    },
+    {
+      "id": "dexcom-g7-15-day",
+      "kind": "cgm-sensor",
+      "brand": "Dexcom",
+      "model": "G7 15 Day",
+      "manufacturer": "Dexcom",
+      "supplyCategory": "sensor",
+      "reviewStatus": "draft",
+      "source": "dexcom-g7-15-day-faq",
+      "specs": [
+        { "key": "wearDays", "value": 15, "source": "dexcom-g7-15-day-faq" },
+        { "key": "gracePeriodHours", "value": 12, "source": "dexcom-g7-15-day-faq" },
+        { "key": "warmupMinutes", "value": 60, "source": "dexcom-g7-15-day-warmup" }
+      ]
+    },
+    {
+      "id": "freestyle-libre-2-plus",
+      "kind": "cgm-sensor",
+      "brand": "FreeStyle Libre",
+      "model": "2 Plus",
+      "manufacturer": "Abbott",
+      "supplyCategory": "sensor",
+      "reviewStatus": "draft",
+      "source": "tandem-libre-compat"
+    },
+    {
+      "id": "freestyle-libre-3",
+      "kind": "cgm-sensor",
+      "brand": "FreeStyle Libre",
+      "model": "3",
+      "supplyCategory": "sensor",
+      "reviewStatus": "draft",
+      "source": "camdiab-faq"
+    },
+    {
+      "id": "freestyle-libre-3-plus",
+      "kind": "cgm-sensor",
+      "brand": "FreeStyle Libre",
+      "model": "3 Plus",
+      "manufacturer": "Abbott",
+      "supplyCategory": "sensor",
+      "reviewStatus": "draft",
+      "source": "tandem-libre-compat"
+    },
+    {
+      "id": "minimed-780g",
+      "kind": "insulin-pump",
+      "brand": "MiniMed",
+      "model": "780G",
+      "manufacturer": "MiniMed",
+      "supplyCategory": "other",
+      "description": "Pompe à insuline avec technologie SmartGuard.",
+      "reviewStatus": "draft",
+      "source": "minimed-compare-cgm-us"
+    },
+    {
+      "id": "minimed-simplera-sync",
+      "kind": "cgm-sensor",
+      "brand": "MiniMed",
+      "model": "Simplera Sync",
+      "manufacturer": "MiniMed",
+      "supplyCategory": "sensor",
+      "reviewStatus": "draft",
+      "source": "minimed-simplera-sync",
+      "specs": [{ "key": "minAgeYears", "value": 7, "source": "minimed-compare-cgm-us" }]
+    },
+    {
+      "id": "minimed-guardian-4",
+      "kind": "cgm-sensor",
+      "brand": "MiniMed",
+      "model": "Guardian 4",
+      "manufacturer": "MiniMed",
+      "supplyCategory": "sensor",
+      "reviewStatus": "draft",
+      "source": "minimed-compare-cgm-us",
+      "specs": [
+        { "key": "separateTransmitter", "value": true, "source": "minimed-compare-cgm-us" },
+        { "key": "minAgeYears", "value": 7, "source": "minimed-compare-cgm-us" }
+      ]
+    },
+    {
+      "id": "minimed-instinct",
+      "kind": "cgm-sensor",
+      "brand": "MiniMed",
+      "model": "Instinct",
+      "manufacturer": "Abbott",
+      "supplyCategory": "sensor",
+      "description": "Capteur fabriqué par Abbott pour le système MiniMed 780G.",
+      "reviewStatus": "draft",
+      "source": "minimed-compare-cgm-us",
+      "specs": [
+        { "key": "wearDays", "value": 15, "source": "minimed-compare-cgm-us" },
+        { "key": "fingerstickCalibration", "value": false, "source": "minimed-compare-cgm-us" },
+        { "key": "minAgeYears", "value": 7, "source": "minimed-compare-cgm-us" }
+      ]
+    },
+    {
+      "id": "tandem-tslim-x2",
+      "kind": "insulin-pump",
+      "brand": "Tandem",
+      "model": "t:slim X2",
+      "manufacturer": "Tandem Diabetes Care",
+      "supplyCategory": "other",
+      "reviewStatus": "draft",
+      "source": "tandem-libre-compat",
+      "versions": [
+        {
+          "type": "software",
+          "version": "7.7",
+          "notes": "Première version compatible avec certaines versions du Dexcom G7.",
+          "source": "tandem-dexcom-compat-gb"
+        },
+        {
+          "type": "software",
+          "version": "7.10",
+          "notes": "Première version compatible avec le FreeStyle Libre 3 Plus.",
+          "source": "tandem-libre-compat"
+        }
+      ]
+    },
+    {
+      "id": "tandem-control-iq-plus",
+      "kind": "aid-algorithm",
+      "brand": "Tandem",
+      "model": "Control-IQ+",
+      "manufacturer": "Tandem Diabetes Care",
+      "supplyCategory": "other",
+      "description": "Technologie de boucle de la pompe t:slim X2 ; nécessite un capteur compatible.",
+      "reviewStatus": "draft",
+      "source": "tandem-control-iq-plus"
+    },
+    {
+      "id": "mylife-ypsopump",
+      "kind": "insulin-pump",
+      "brand": "mylife",
+      "model": "YpsoPump",
+      "supplyCategory": "other",
+      "reviewStatus": "draft",
+      "source": "mylife-loop"
+    },
+    {
+      "id": "camaps-fx",
+      "kind": "aid-algorithm",
+      "brand": "CamAPS",
+      "model": "CamAPS FX",
+      "manufacturer": "CamDiab",
+      "supplyCategory": "other",
+      "description": "Application de boucle fermée hybride pour smartphone Android.",
+      "reviewStatus": "draft",
+      "source": "camdiab-faq",
+      "specs": [
+        {
+          "key": "phoneRequirement",
+          "value": "Android 10 ou supérieur (depuis le 1er janvier 2025)",
+          "source": "camdiab-faq"
+        }
+      ]
+    },
+    {
+      "id": "dana-i",
+      "kind": "insulin-pump",
+      "brand": "Dana",
+      "model": "DANA-i",
+      "supplyCategory": "other",
+      "reviewStatus": "draft",
+      "source": "camdiab-faq"
+    },
+    {
+      "id": "dana-diabecare-rs",
+      "kind": "insulin-pump",
+      "brand": "Dana",
+      "model": "Diabecare RS",
+      "supplyCategory": "other",
+      "reviewStatus": "draft",
+      "source": "camdiab-faq"
+    },
+    {
+      "id": "novopen-6",
+      "kind": "smart-pen",
+      "brand": "NovoPen",
+      "model": "NovoPen 6",
+      "manufacturer": "Novo Nordisk",
+      "supplyCategory": "other",
+      "reviewStatus": "draft",
+      "source": "novo-novopen-6",
+      "specs": [
+        { "key": "doseMemory", "value": 800, "source": "novo-novopen-6" },
+        { "key": "connectivity", "value": "NFC", "source": "novo-novopen-6" }
+      ],
+      "availability": [
+        {
+          "country": "US",
+          "status": "not-available",
+          "notes": "Non approuvé aux États-Unis selon le fabricant.",
+          "source": "novo-novopen-6"
+        }
+      ]
+    },
+    {
+      "id": "novopen-echo-plus",
+      "kind": "smart-pen",
+      "brand": "NovoPen",
+      "model": "NovoPen Echo Plus",
+      "manufacturer": "Novo Nordisk",
+      "supplyCategory": "other",
+      "reviewStatus": "draft",
+      "source": "novo-novopen-6",
+      "specs": [
+        { "key": "doseMemory", "value": 800, "source": "novo-novopen-6" },
+        { "key": "connectivity", "value": "NFC", "source": "novo-novopen-6" }
+      ],
+      "availability": [
+        {
+          "country": "US",
+          "status": "not-available",
+          "notes": "Non approuvé aux États-Unis selon le fabricant.",
+          "source": "novo-novopen-6"
+        }
+      ]
+    },
+    {
+      "id": "mysugr",
+      "kind": "app",
+      "brand": "mySugr",
+      "model": "mySugr",
+      "supplyCategory": "other",
+      "reviewStatus": "draft",
+      "source": "novo-novopen-apps"
+    },
+    {
+      "id": "glooko",
+      "kind": "app",
+      "brand": "Glooko",
+      "model": "Glooko",
+      "supplyCategory": "other",
+      "reviewStatus": "draft",
+      "source": "novo-novopen-apps"
+    },
+    {
+      "id": "freestyle-librelink",
+      "kind": "app",
+      "brand": "FreeStyle Libre",
+      "model": "FreeStyle LibreLink",
+      "supplyCategory": "other",
+      "reviewStatus": "draft",
+      "source": "novo-novopen-apps"
+    }
+  ],
+  "compatibilities": [
+    {
+      "a": "omnipod-5",
+      "b": "dexcom-g7",
+      "status": "compatible",
+      "countries": ["US"],
+      "reviewStatus": "draft",
+      "source": "omnipod-us-sensors"
+    },
+    {
+      "a": "omnipod-5",
+      "b": "dexcom-g7-15-day",
+      "status": "compatible",
+      "countries": ["US"],
+      "notes": "Adultes de 18 ans et plus selon la source.",
+      "reviewStatus": "draft",
+      "source": "omnipod-us-sensors"
+    },
+    {
+      "a": "omnipod-5",
+      "b": "freestyle-libre-3-plus",
+      "status": "compatible",
+      "countries": ["US"],
+      "reviewStatus": "draft",
+      "source": "omnipod-us-sensors"
+    },
+    {
+      "a": "omnipod-5",
+      "b": "freestyle-libre-2-plus",
+      "status": "compatible",
+      "countries": ["US"],
+      "reviewStatus": "draft",
+      "source": "omnipod-us-sensors"
+    },
+    {
+      "a": "omnipod-5",
+      "b": "freestyle-libre-2-plus",
+      "status": "compatible",
+      "countries": ["GB"],
+      "reviewStatus": "draft",
+      "source": "omnipod-gb-changing-sensors"
+    },
+    {
+      "a": "omnipod-5",
+      "b": "freestyle-libre-2-plus",
+      "status": "compatible",
+      "countries": ["AU"],
+      "reviewStatus": "draft",
+      "source": "omnipod-au-changing-sensors"
+    },
+    {
+      "a": "omnipod-5",
+      "b": "dexcom-g6",
+      "status": "compatible",
+      "countries": ["GB"],
+      "reviewStatus": "draft",
+      "source": "omnipod-gb-changing-sensors"
+    },
+    {
+      "a": "omnipod-5",
+      "b": "dexcom-g6",
+      "status": "compatible",
+      "countries": ["AU"],
+      "reviewStatus": "draft",
+      "source": "omnipod-au-changing-sensors"
+    },
+    {
+      "a": "omnipod-5",
+      "b": "dexcom-g6",
+      "status": "compatible",
+      "countries": ["FR"],
+      "notes": "Système évalué par la CNEDIMTS (HAS) en janvier 2024.",
+      "reviewStatus": "draft",
+      "source": "has-omnipod5-dexcom-g6-2024"
+    },
+    {
+      "a": "omnipod-5",
+      "b": "dexcom-g7",
+      "status": "compatible",
+      "countries": ["GB"],
+      "reviewStatus": "draft",
+      "source": "omnipod-gb-changing-sensors"
+    },
+    {
+      "a": "omnipod-5",
+      "b": "dexcom-g7",
+      "status": "compatible",
+      "countries": ["AU"],
+      "reviewStatus": "draft",
+      "source": "omnipod-au-changing-sensors"
+    },
+    {
+      "a": "omnipod-5",
+      "b": "dexcom-g7",
+      "status": "compatible",
+      "countries": ["DE"],
+      "reviewStatus": "draft",
+      "source": "dexcom-de-omnipod-g7"
+    },
+    {
+      "a": "omnipod-5",
+      "b": "dexcom-g7",
+      "status": "compatible",
+      "countries": ["SE"],
+      "reviewStatus": "draft",
+      "source": "dexcom-se-omnipod-g7"
+    },
+    {
+      "a": "omnipod-5",
+      "b": "dexcom-g7",
+      "status": "compatible",
+      "countries": ["DK"],
+      "reviewStatus": "draft",
+      "source": "dexcom-dk-omnipod-g7"
+    },
+    {
+      "a": "omnipod-5",
+      "b": "dexcom-g7",
+      "status": "compatible",
+      "countries": ["BE"],
+      "reviewStatus": "draft",
+      "source": "dexcom-be-omnipod-g7"
+    },
+    {
+      "a": "omnipod-5",
+      "b": "dexcom-g7",
+      "status": "compatible",
+      "countries": ["FR"],
+      "notes": "Système évalué par la CNEDIMTS (HAS) en janvier 2025.",
+      "reviewStatus": "draft",
+      "source": "has-omnipod5-dexcom-g7-2025"
+    },
+    {
+      "a": "minimed-780g",
+      "b": "minimed-simplera-sync",
+      "status": "compatible",
+      "countries": ["US"],
+      "reviewStatus": "draft",
+      "source": "minimed-compare-cgm-us"
+    },
+    {
+      "a": "minimed-780g",
+      "b": "minimed-guardian-4",
+      "status": "compatible",
+      "countries": ["US"],
+      "reviewStatus": "draft",
+      "source": "minimed-compare-cgm-us"
+    },
+    {
+      "a": "minimed-780g",
+      "b": "minimed-instinct",
+      "status": "compatible",
+      "countries": ["US"],
+      "reviewStatus": "draft",
+      "source": "minimed-compare-cgm-us"
+    },
+    {
+      "a": "tandem-tslim-x2",
+      "b": "dexcom-g7",
+      "status": "compatible",
+      "countries": ["GB"],
+      "minVersionA": "7.7",
+      "notes": "Seulement certaines versions du capteur : vérifier le marquage de la boîte.",
+      "reviewStatus": "draft",
+      "source": "tandem-dexcom-compat-gb"
+    },
+    {
+      "a": "tandem-tslim-x2",
+      "b": "freestyle-libre-3-plus",
+      "status": "compatible",
+      "countries": ["US"],
+      "minVersionA": "7.10",
+      "reviewStatus": "draft",
+      "source": "tandem-libre-compat"
+    },
+    {
+      "a": "tandem-tslim-x2",
+      "b": "freestyle-libre-2-plus",
+      "status": "incompatible",
+      "countries": ["US"],
+      "validFrom": "2026-06-30",
+      "notes": "Fin de prise en charge annoncée par Tandem au 30 juin 2026.",
+      "reviewStatus": "draft",
+      "source": "tandem-libre-compat"
+    },
+    {
+      "a": "camaps-fx",
+      "b": "mylife-ypsopump",
+      "status": "compatible",
+      "regionalVariations": true,
+      "notes": "Version de CamAPS FX distribuée par Google Play ; disponible dans certains centres.",
+      "reviewStatus": "draft",
+      "source": "camdiab-faq"
+    },
+    {
+      "a": "camaps-fx",
+      "b": "dana-i",
+      "status": "compatible",
+      "regionalVariations": true,
+      "notes": "Version de CamAPS FX distribuée par Amazon Appstore.",
+      "reviewStatus": "draft",
+      "source": "camdiab-faq"
+    },
+    {
+      "a": "camaps-fx",
+      "b": "dana-diabecare-rs",
+      "status": "compatible",
+      "regionalVariations": true,
+      "notes": "Version de CamAPS FX distribuée par Amazon Appstore.",
+      "reviewStatus": "draft",
+      "source": "camdiab-faq"
+    },
+    {
+      "a": "camaps-fx",
+      "b": "dexcom-g6",
+      "status": "compatible",
+      "regionalVariations": true,
+      "reviewStatus": "draft",
+      "source": "camdiab-faq"
+    },
+    {
+      "a": "camaps-fx",
+      "b": "freestyle-libre-3",
+      "status": "compatible",
+      "regionalVariations": true,
+      "reviewStatus": "draft",
+      "source": "camdiab-faq"
+    },
+    {
+      "a": "mylife-ypsopump",
+      "b": "dexcom-g7",
+      "via": "camaps-fx",
+      "status": "compatible",
+      "regionalVariations": true,
+      "notes": "Système mylife Loop ; DT1 à partir de 2 ans selon la source.",
+      "reviewStatus": "draft",
+      "source": "mylife-loop"
+    },
+    {
+      "a": "mylife-ypsopump",
+      "b": "freestyle-libre-3-plus",
+      "via": "camaps-fx",
+      "status": "compatible",
+      "regionalVariations": true,
+      "notes": "Système mylife Loop ; DT1 à partir de 2 ans selon la source.",
+      "reviewStatus": "draft",
+      "source": "mylife-loop"
+    },
+    {
+      "a": "dana-i",
+      "b": "dexcom-g6",
+      "via": "camaps-fx",
+      "status": "compatible",
+      "countries": ["GB"],
+      "notes": "Seul capteur Dexcom compatible avec le système Dana CamAPS FX selon la source.",
+      "reviewStatus": "draft",
+      "source": "dexcom-gb-dana-camaps"
+    },
+    {
+      "a": "novopen-6",
+      "b": "mysugr",
+      "status": "compatible",
+      "regionalVariations": true,
+      "reviewStatus": "draft",
+      "source": "novo-novopen-apps"
+    },
+    {
+      "a": "novopen-6",
+      "b": "glooko",
+      "status": "compatible",
+      "regionalVariations": true,
+      "reviewStatus": "draft",
+      "source": "novo-novopen-apps"
+    },
+    {
+      "a": "novopen-6",
+      "b": "freestyle-librelink",
+      "status": "compatible",
+      "regionalVariations": true,
+      "reviewStatus": "draft",
+      "source": "novo-novopen-apps"
+    },
+    {
+      "a": "novopen-echo-plus",
+      "b": "mysugr",
+      "status": "compatible",
+      "regionalVariations": true,
+      "reviewStatus": "draft",
+      "source": "novo-novopen-apps"
+    },
+    {
+      "a": "novopen-echo-plus",
+      "b": "glooko",
+      "status": "compatible",
+      "regionalVariations": true,
+      "reviewStatus": "draft",
+      "source": "novo-novopen-apps"
+    },
+    {
+      "a": "novopen-echo-plus",
+      "b": "freestyle-librelink",
+      "status": "compatible",
+      "regionalVariations": true,
+      "reviewStatus": "draft",
+      "source": "novo-novopen-apps"
+    }
+  ]
+}

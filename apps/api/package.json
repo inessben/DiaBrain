@@ -15,6 +15,7 @@
     "db:deploy": "dotenv -e ../../.env -- prisma migrate deploy",
     "db:reset": "dotenv -e ../../.env -- prisma migrate reset",
     "db:seed": "dotenv -e ../../.env -- tsx prisma/seed.ts",
+    "catalog:import": "dotenv -e ../../.env -- tsx prisma/catalog-import.ts",
     "db:studio": "dotenv -e ../../.env -- prisma studio"
   },
   "dependencies": {

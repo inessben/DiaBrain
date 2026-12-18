@@ -73,7 +73,7 @@ réutiliser, par exemple dans un futur worker de notifications.
 | DiaCircle               | `schemas/circle.ts`                           | `circle`, `AccessService.scope`     | `CircleMember`                        |
 | Mode parent             | `brain.ts`, `profileSchema.isManagedChild`    | `brain` (`/parent/overview`)        | `Profile` (plusieurs par `User`)      |
 | Carte d'urgence         | `emergencyCardSchema`, `emergencyShareSchema` | `profiles`, `emergency`             | `EmergencyCard`, `EmergencyShare`     |
-| Catalogue matériel      | —                                             | `catalog` (public)                  | `CatalogItem`, `CatalogCompatibility` |
+| Catalogue matériel      | `catalog.ts`, `regions.ts`                    | `catalog` (public), `devices`       | `CatalogItem`, `CatalogSource`…       |
 | Traçabilité             | —                                             | `AuditService`                      | `AuditLog`                            |
 
 ### Interconnexion : événements métier
@@ -103,6 +103,43 @@ comptent pas dans le quota de rappels de l'offre gratuite.
 
 Les quantités ne changent que par `moveStock` (stocks, sacs, Brain Scan) : jamais de stock
 négatif, même en concurrence, et chaque variation est historisée (`StockMovement`).
+
+### Catalogue matériel
+
+Le catalogue décrit les dispositifs DT1 (capteurs, lecteurs, pompes, pompes patch, stylos et
+capuchons connectés, systèmes automatisés, applications, accessoires, consommables) avec leurs
+caractéristiques, versions, compatibilités et disponibilités par pays.
+
+**Aucun fait sans source.** Le catalogue vient d'un seul fichier versionné,
+`apps/api/catalog/catalog.json`, relu en revue de code. Chaque appareil, caractéristique,
+version, disponibilité et compatibilité y cite une source (`sources[]` : page fabricant, avis
+d'une autorité de santé, régulateur), avec une date de consultation. L'import
+(`pnpm catalog:import`) refuse le fichier entier si une source manque ou si une référence
+est inconnue (`validateCatalogDataset`).
+
+| Règle                        | Mise en œuvre                                                                                                            |
+| ---------------------------- | ------------------------------------------------------------------------------------------------------------------------ |
+| Pas de donnée = inconnu      | `availabilityIn` et `assessCompatibility` renvoient `unknown`, jamais un oui/non supposé                                 |
+| Pas de transposition de pays | Une compatibilité sourcée pour `US` vaut `unknown` en `FR` (`countryCoverage: not-covered`)                              |
+| Versions logicielles         | `minVersionA/B` : `version-too-old` ou `version-to-confirm` si la version n'est pas connue                               |
+| Dates                        | `validFrom/validUntil` (ex. fin de prise en charge d'un capteur par une pompe)                                           |
+| Relecture                    | `reviewStatus` : `draft` (sourcé, relecture professionnelle en attente) ou `reviewed` ; `unverified` n'est jamais exposé |
+| Retrait                      | Un appareil retiré du fichier est masqué (pas supprimé) : les stocks et le matériel liés restent                         |
+| Caractéristiques             | Liste fermée `SPEC_KEYS` (logistique et usage), jamais un paramètre thérapeutique                                        |
+
+Le jeu de départ est en `draft` : à faire relire par un professionnel de santé avant mise en
+production, et à tenir à jour (les compatibilités évoluent avec les versions et les pays).
+
+**Région.** L'utilisateur choisit son pays (`PUT /v1/me/region`, ISO 3166-1 alpha-2) ; la
+région du monde en découle (`regionOf`). `GET /v1/regions` fournit l'annuaire des régions et
+pays, nommés dans la langue demandée. Le pays filtre le catalogue (`?country=&available=`) et
+sert de pays par défaut pour la vérification du matériel d'un profil.
+
+**Mon matériel et équipement personnalisé.** `/v1/profiles/:id/devices` : appareils du
+catalogue (identité copiée du catalogue, version logicielle saisie par l'utilisateur) ou
+équipements personnalisés (type, marque, modèle libres). `…/devices/compatibility` évalue
+chaque paire du matériel en cours ; un équipement personnalisé ou non listé est toujours
+`unknown`. Le matériel porté est suggéré pour la carte d'urgence (Mon Brain).
 
 ### Parcours utilisateurs
 
@@ -136,7 +173,11 @@ sous `/v1/profiles/:profileId/...`.
 | Méthode | Chemin                                                        | Accès                        |
 | ------- | ------------------------------------------------------------- | ---------------------------- |
 | GET     | `/health`, `/health/ready`                                    | public (sondes)              |
-| GET     | `/v1/features`, `/v1/plans`, `/v1/catalog[/:id]`              | public                       |
+| GET     | `/v1/features`, `/v1/plans`, `/v1/regions`                    | public                       |
+| GET     | `/v1/catalog?q=&kind=&category=&country=&available=`          | public                       |
+| GET     | `/v1/catalog/:id?country=`                                    | public                       |
+| PUT     | `/v1/me/region`                                               | connecté                     |
+| CRUD    | `/v1/profiles/:id/devices`, `GET …/devices/compatibility`     | titulaire ou proche autorisé |
 | POST    | `/v1/auth/register`, `/login`, `/refresh`, `/logout`          | public, limite renforcée     |
 | POST    | `/v1/auth/logout-all`                                         | connecté                     |
 | GET/DEL | `/v1/me`, `GET /v1/me/export`                                 | connecté (RGPD)              |

@@ -8,4 +8,6 @@ export * from './recurrence.js';
 export * from './automation.js';
 export * from './brain.js';
 export * from './scan.js';
+export * from './regions.js';
+export * from './catalog.js';
 export * from './schemas/index.js';

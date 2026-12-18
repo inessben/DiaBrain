@@ -41,6 +41,8 @@ export type DomainEvent = Base &
         created: number;
         restocked: number;
       }
+    | { type: 'device.added'; deviceId: string; label: string; custom: boolean }
+    | { type: 'device.removed'; deviceId: string; label: string }
     | { type: 'emergency-card.updated' }
     | { type: 'emergency-share.created' | 'emergency-share.revoked'; label: string }
     | { type: 'circle.invited' | 'circle.revoked'; memberId: string; role: string }

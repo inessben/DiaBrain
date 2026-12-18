@@ -18,6 +18,7 @@ import type { AccessService } from '../../services/access.js';
 import type { AuditService } from '../../services/audit.js';
 import type { DomainEvent, EventBus } from '../../services/events.js';
 import { moveStock } from '../../services/stock-ledger.js';
+import { VISIBLE } from '../catalog/service.js';
 import { presentDocument } from '../vault/service.js';
 
 type StoredScan = ScanResult & { appliedAt?: string };
@@ -44,6 +45,7 @@ export class ScanService {
     const doc = await this.find(profileId, documentId);
     const [catalog, supplies] = await Promise.all([
       this.db.catalogItem.findMany({
+        where: VISIBLE,
         select: { id: true, brand: true, model: true, category: true },
       }),
       this.db.supplyItem.findMany({

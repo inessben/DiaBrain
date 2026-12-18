@@ -1,10 +1,12 @@
 /**
  * Données de développement. Refuse de s'exécuter en production.
- * Le catalogue ci-dessous est FICTIF : les vraies références et compatibilités
- * devront venir de sources vérifiées (notices fabricants), avec leur référence.
+ * Le catalogue matériel n'est pas fictif : il est importé depuis catalog/catalog.json,
+ * où chaque fait cite sa source (pnpm catalog:import le met à jour seul).
  */
+import { readFile } from 'node:fs/promises';
 import { PrismaClient } from '@prisma/client';
 import { hashPassword } from '../src/lib/crypto.js';
+import { importCatalog } from '../src/services/catalog-import.js';
 
 if (process.env.NODE_ENV === 'production' || process.env.APP_ENV === 'production') {
   throw new Error('Seed interdit en production.');
@@ -13,32 +15,21 @@ if (process.env.NODE_ENV === 'production' || process.env.APP_ENV === 'production
 const db = new PrismaClient();
 
 async function main() {
-  const sensor = await db.catalogItem.upsert({
-    where: { brand_model: { brand: 'Exemple', model: 'Capteur X (fictif)' } },
-    update: {},
-    create: { brand: 'Exemple', model: 'Capteur X (fictif)', category: 'SENSOR' },
-  });
-  const pump = await db.catalogItem.upsert({
-    where: { brand_model: { brand: 'Exemple', model: 'Pompe Y (fictive)' } },
-    update: {},
-    create: { brand: 'Exemple', model: 'Pompe Y (fictive)', category: 'PUMP_CONSUMABLE' },
-  });
-  await db.catalogCompatibility.upsert({
-    where: { sourceId_targetId: { sourceId: sensor.id, targetId: pump.id } },
-    update: {},
-    create: {
-      sourceId: sensor.id,
-      targetId: pump.id,
-      verifiedAt: new Date(),
-      sourceRef: 'donnée fictive de développement',
-    },
-  });
+  const catalog = JSON.parse(
+    await readFile(new URL('../catalog/catalog.json', import.meta.url), 'utf8'),
+  );
+  await importCatalog(db, catalog);
 
   const email = 'demo@diabrain.local';
   const user = await db.user.upsert({
     where: { email },
     update: {},
-    create: { email, passwordHash: await hashPassword('demo-diabrain-local'), plan: 'PLUS' },
+    create: {
+      email,
+      passwordHash: await hashPassword('demo-diabrain-local'),
+      plan: 'PLUS',
+      country: 'FR',
+    },
   });
   if ((await db.profile.count({ where: { ownerId: user.id } })) === 0) {
     await db.profile.create({
@@ -46,7 +37,26 @@ async function main() {
         ownerId: user.id,
         firstName: 'Démo',
         supplies: {
-          create: [{ name: 'Capteurs', category: 'SENSOR', quantity: 3, lowStockThreshold: 2 }],
+          create: [
+            {
+              name: 'Capteurs',
+              category: 'SENSOR',
+              quantity: 3,
+              lowStockThreshold: 2,
+              catalogItemId: 'dexcom-g7',
+            },
+          ],
+        },
+        devices: {
+          create: [
+            {
+              catalogItemId: 'omnipod-5',
+              kind: 'PATCH_PUMP',
+              brand: 'Omnipod',
+              model: 'Omnipod 5',
+            },
+            { catalogItemId: 'dexcom-g7', kind: 'CGM_SENSOR', brand: 'Dexcom', model: 'G7' },
+          ],
         },
         bags: {
           create: [

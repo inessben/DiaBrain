@@ -11,6 +11,7 @@ import type { AccessService } from '../../services/access.js';
 import type { AuditService } from '../../services/audit.js';
 import type { EventBus } from '../../services/events.js';
 import { moveStock } from '../../services/stock-ledger.js';
+import { VISIBLE } from '../catalog/service.js';
 
 /** Statuts calculés côté serveur avec les règles partagées de `@diabrain/core`. */
 export function presentSupply(item: SupplyItem, now = new Date()) {
@@ -173,7 +174,10 @@ export class SupplyService {
   }
 
   private async assertCatalogItem(id: string | undefined) {
-    if (id && !(await this.db.catalogItem.findUnique({ where: { id }, select: { id: true } }))) {
+    if (
+      id &&
+      !(await this.db.catalogItem.findFirst({ where: { id, ...VISIBLE }, select: { id: true } }))
+    ) {
       throw notFound('Équipement inconnu dans le catalogue.');
     }
   }

@@ -103,6 +103,18 @@ export function toTimelineEntry(e: DomainEvent): TimelineEntry | null {
         title: `Brain Scan appliqué : ${e.title}`,
         payload: { documentId: e.documentId, created: e.created, restocked: e.restocked },
       };
+    case 'device.added':
+      return {
+        feature: 'equipment-catalog',
+        title: `${e.custom ? 'Équipement personnalisé ajouté' : 'Matériel ajouté'} : ${e.label}`,
+        payload: { deviceId: e.deviceId },
+      };
+    case 'device.removed':
+      return {
+        feature: 'equipment-catalog',
+        title: `Matériel retiré : ${e.label}`,
+        payload: { deviceId: e.deviceId },
+      };
     case 'emergency-card.updated':
       return { feature: 'emergency-card', title: "Carte d'urgence mise à jour" };
     case 'emergency-share.created':

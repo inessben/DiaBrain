@@ -75,7 +75,7 @@ describe.skipIf(!hasTestDb)('modules fonctionnels', () => {
 
     const timeline = (await u.call('GET', `${u.p}/timeline`)).json();
     expect(timeline.events.map((e: { title: string }) => e.title)).toEqual(
-      expect.arrayContaining(['Ready Check : Sport', 'Bag Reset : Sport']),
+      expect.arrayContaining(['Sac vérifié : Sport', 'Sac rangé : Sport']),
     );
   });
 

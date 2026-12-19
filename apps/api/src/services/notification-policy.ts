@@ -85,7 +85,7 @@ export class NotificationPolicy {
           userId: invitee.id,
           category: 'sharing',
           kind: 'circle-invitation',
-          title: 'Nouvelle invitation DiaCircle',
+          title: "Nouvelle invitation d'un proche",
           data: { memberId: e.memberId },
           dedupeKey: `circle-invited:${e.memberId}:${invitee.id}`,
         });

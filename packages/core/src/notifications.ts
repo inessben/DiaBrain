@@ -8,8 +8,8 @@ export type NotificationCategory = (typeof NOTIFICATION_CATEGORIES)[number];
 
 export const NOTIFICATION_CATEGORY_LABELS: Record<NotificationCategory, string> = {
   reminders: 'Rappels (routines, stocks, renouvellements, voyages)',
-  documents: 'Documents DiaVault (vérification, analyse)',
-  sharing: 'Partages DiaCircle et transferts',
+  documents: 'Documents du coffre-fort (vérification, analyse)',
+  sharing: 'Partages avec les proches et transferts',
   account: 'Compte et abonnement',
 };
 

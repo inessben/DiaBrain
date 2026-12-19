@@ -147,10 +147,10 @@ export class CircleService {
       await this.mailer.send({
         to: email,
         template: 'circle-invitation',
-        subject: 'Invitation DiaCircle',
+        subject: 'Invitation à rejoindre des proches sur DiaBrain',
         text:
-          `${displayName(owner)} vous invite à rejoindre son DiaCircle sur DiaBrain. ` +
-          `Connectez-vous avec cette adresse pour répondre : ${this.env.APP_URL}/diacircle`,
+          `${displayName(owner)} vous invite à faire partie de ses proches sur DiaBrain. ` +
+          `Connectez-vous avec cette adresse pour répondre : ${this.env.APP_URL}/proches`,
       });
     }
     return present(member);

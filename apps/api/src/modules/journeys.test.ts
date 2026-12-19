@@ -149,7 +149,7 @@ describe.skipIf(!hasTestDb)('parcours inter-modules', () => {
     // Retour au-dessus du seuil : le rappel de réapprovisionnement disparaît.
     expect((await reminders(u)).some((r) => r.kind === 'restock')).toBe(false);
     expect(await titles(u)).toEqual(
-      expect.arrayContaining(['Sac complété depuis le stock : Sport', 'Bag Reset : Sport']),
+      expect.arrayContaining(['Sac complété depuis le stock : Sport', 'Sac rangé : Sport']),
     );
   });
 
@@ -222,8 +222,8 @@ describe.skipIf(!hasTestDb)('parcours inter-modules', () => {
         .statusCode,
     ).toBe(409);
     expect(await titles(u, 'brain-scan')).toEqual([
-      'Brain Scan appliqué : Ordonnance janvier',
-      'Brain Scan : Ordonnance janvier',
+      'Analyse appliquée : Ordonnance janvier',
+      'Document analysé : Ordonnance janvier',
     ]);
 
     await u.call('DELETE', `${u.p}/vault/documents/${doc.id}`);
@@ -249,7 +249,7 @@ describe.skipIf(!hasTestDb)('parcours inter-modules', () => {
         spareUnits: 1,
       })
     ).json();
-    expect((await reminders(u)).map((r) => r.title)).toEqual(['Ready Check avant Rome']);
+    expect((await reminders(u)).map((r) => r.title)).toEqual(['Vérifier le sac avant Rome']);
 
     const { plan } = (await u.call('GET', `${u.p}/trips/${trip.id}/plan`)).json();
     expect(plan.lines).toEqual([
@@ -266,7 +266,7 @@ describe.skipIf(!hasTestDb)('parcours inter-modules', () => {
     ]);
     expect((await reminders(u)).map((r) => r.title).sort()).toEqual([
       'Avant Rome, compléter : Capteurs',
-      'Ready Check avant Rome',
+      'Vérifier le sac avant Rome',
     ]);
 
     // Préparer à nouveau ne duplique ni le sac ni les articles.

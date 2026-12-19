@@ -115,7 +115,7 @@ export function brainActions(input: BrainInput): BrainAction[] {
         id: `bag-check:${b.id}`,
         priority: 'info',
         feature: 'ready-check',
-        title: `Faire un Ready Check : ${b.name}`,
+        title: `Vérifier le sac : ${b.name}`,
         refId: b.id,
       });
   }

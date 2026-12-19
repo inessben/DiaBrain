@@ -1,31 +1,153 @@
-import { FEATURES, PLAN_LABELS } from '@diabrain/core';
-import { Stack, useLocalSearchParams } from 'expo-router';
-import { StyleSheet, Text, View } from 'react-native';
+import { PLAN_LABELS, findFeatureByPath, getFeature } from '@diabrain/core';
+import { Link, Stack, useLocalSearchParams } from 'expo-router';
+import { Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
+import { usePalette, type Palette } from '../theme';
 
-/** Écran provisoire de chaque module, remplacé au fil de son implémentation. */
+/** Écran de module : ce qu'il fait et les modules reliés. L'écran interactif viendra ici. */
 export default function FeatureScreen() {
   const { slug } = useLocalSearchParams<{ slug: string[] }>();
-  const path = `/${([] as string[]).concat(slug ?? []).join('/')}`;
-  const feature = FEATURES.find((f) => f.path === path);
+  const feature = findFeatureByPath(`/${([] as string[]).concat(slug ?? []).join('/')}`);
+  const { colors } = usePalette();
+  const s = styles(colors);
+
+  if (!feature) {
+    return (
+      <View style={[s.screen, s.pad]}>
+        <Stack.Screen options={{ title: 'Page introuvable' }} />
+        <Text style={s.title} accessibilityRole="header">
+          Cette page n&apos;existe pas<Text style={s.dot}>.</Text>
+        </Text>
+        <Link href="/" asChild>
+          <Pressable
+            accessibilityRole="link"
+            style={({ pressed }) => [s.button, pressed && s.buttonPressed]}
+          >
+            <Text style={s.buttonText}>Revenir à la liste des modules</Text>
+          </Pressable>
+        </Link>
+      </View>
+    );
+  }
+
+  const urgent = feature.group === 'emergency';
+  const plus = feature.minPlan === 'plus';
 
   return (
-    <View style={styles.container}>
-      <Stack.Screen options={{ title: feature?.name ?? 'Introuvable' }} />
-      {feature ? (
-        <>
-          <Text style={styles.summary}>{feature.summary}</Text>
-          <Text style={styles.plan}>Offre : {PLAN_LABELS[feature.minPlan]}</Text>
-          <Text style={styles.summary}>Module en cours de construction.</Text>
-        </>
-      ) : (
-        <Text style={styles.summary}>Cette page n&apos;existe pas.</Text>
+    <ScrollView style={s.screen} contentContainerStyle={s.content}>
+      <Stack.Screen options={{ title: feature.name }} />
+
+      <View style={[s.banner, urgent && s.bannerUrgent]}>
+        <Text style={[s.title, urgent && s.onNight]} accessibilityRole="header">
+          {feature.name}
+          <Text style={urgent ? s.dotNight : s.dot}>.</Text>
+        </Text>
+        <Text style={[s.lead, urgent && s.onNightSoft]}>{feature.summary}</Text>
+        <Text style={[s.tag, plus && s.tagPlus, urgent && s.onNight]}>
+          {plus ? `Inclus dans ${PLAN_LABELS.plus}` : "Inclus dans l'offre gratuite"}
+        </Text>
+      </View>
+
+      <View style={s.panel}>
+        <Text style={s.panelTitle} accessibilityRole="header">
+          Ce que fait ce module<Text style={s.dot}>.</Text>
+        </Text>
+        {feature.details.map((d) => (
+          <View key={d} style={s.tick}>
+            <View style={s.tickDot} />
+            <Text style={s.tickText}>{d}</Text>
+          </View>
+        ))}
+        <View style={s.status} accessibilityRole="summary">
+          <Text style={s.statusLabel}>Écran en construction</Text>
+          <Text style={s.statusText}>
+            Le fonctionnement de ce module est prêt côté serveur. Son écran sera affiché ici dès
+            qu&apos;il sera terminé.
+          </Text>
+        </View>
+      </View>
+
+      {feature.related.length > 0 && (
+        <View style={s.panel}>
+          <Text style={s.panelTitle} accessibilityRole="header">
+            Relié à<Text style={s.dot}>.</Text>
+          </Text>
+          <View style={s.chips}>
+            {feature.related.map((id) => {
+              const r = getFeature(id);
+              return (
+                <Link
+                  key={id}
+                  href={{ pathname: '/[...slug]', params: { slug: r.path.slice(1).split('/') } }}
+                  asChild
+                >
+                  <Pressable
+                    accessibilityRole="link"
+                    style={({ pressed }) => [s.chip, pressed && s.chipPressed]}
+                  >
+                    <Text style={s.chipText}>{r.name}</Text>
+                  </Pressable>
+                </Link>
+              );
+            })}
+          </View>
+        </View>
       )}
-    </View>
+    </ScrollView>
   );
 }
 
-const styles = StyleSheet.create({
-  container: { flex: 1, padding: 20, gap: 12, backgroundColor: '#f7f8fb' },
-  summary: { fontSize: 16, color: '#1c2233' },
-  plan: { color: '#a6630c', fontWeight: '600' },
-});
+const styles = (c: Palette) =>
+  StyleSheet.create({
+    screen: { flex: 1, backgroundColor: c.paper },
+    pad: { padding: 20, gap: 24 },
+    content: { padding: 16, gap: 16, paddingBottom: 40 },
+    banner: { padding: 20, borderRadius: 20, backgroundColor: c.tint, gap: 14 },
+    bannerUrgent: { backgroundColor: c.night },
+    title: { fontSize: 32, lineHeight: 35, fontWeight: '800', letterSpacing: -1, color: c.ink },
+    dot: { color: c.accent },
+    dotNight: { color: c.nightAccent },
+    onNight: { color: c.onNight, borderColor: c.onNightSoft },
+    onNightSoft: { color: c.onNightSoft },
+    lead: { fontSize: 17, lineHeight: 24, color: c.inkSoft },
+    tag: {
+      alignSelf: 'flex-start',
+      paddingVertical: 6,
+      paddingHorizontal: 12,
+      borderWidth: 2,
+      borderColor: c.line,
+      borderRadius: 8,
+      fontWeight: '700',
+      color: c.inkSoft,
+    },
+    tagPlus: { color: c.plus, borderColor: c.plus },
+    panel: { padding: 20, borderRadius: 20, backgroundColor: c.tint, gap: 12 },
+    panelTitle: { fontSize: 24, fontWeight: '800', letterSpacing: -0.6, color: c.ink, marginBottom: 4 },
+    tick: { flexDirection: 'row', gap: 12, alignItems: 'flex-start' },
+    tickDot: { width: 10, height: 10, borderRadius: 5, marginTop: 7, backgroundColor: c.accent },
+    tickText: { flex: 1, fontSize: 16, lineHeight: 23, color: c.ink },
+    status: { marginTop: 8, padding: 16, borderRadius: 8, backgroundColor: c.surface, gap: 6 },
+    statusLabel: { fontWeight: '800', color: c.ink },
+    statusText: { color: c.inkSoft, lineHeight: 21 },
+    chips: { flexDirection: 'row', flexWrap: 'wrap', gap: 10 },
+    chip: {
+      minHeight: 44,
+      justifyContent: 'center',
+      paddingHorizontal: 16,
+      borderRadius: 999,
+      backgroundColor: c.surface,
+      borderWidth: 2,
+      borderColor: c.surface,
+    },
+    chipPressed: { borderColor: c.blue },
+    chipText: { fontWeight: '700', color: c.ink },
+    button: {
+      minHeight: 48,
+      borderRadius: 999,
+      backgroundColor: c.blue,
+      alignItems: 'center',
+      justifyContent: 'center',
+      paddingHorizontal: 20,
+    },
+    buttonPressed: { opacity: 0.85 },
+    buttonText: { color: c.paper, fontWeight: '800' },
+  });

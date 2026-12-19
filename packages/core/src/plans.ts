@@ -10,10 +10,10 @@ export const PLAN_LABELS: Record<Plan, string> = {
 };
 
 export const PLAN_SUMMARIES: Record<Plan, string> = {
-  free: "L'essentiel pour s'organiser seul : stocks, sacs, rappels, DiaVault et carte d'urgence.",
+  free: "L'essentiel pour s'organiser seul : stocks, sacs, rappels, coffre-fort et carte d'urgence.",
   plus:
-    'Toute la famille et les proches : Mode parent, DiaCircle, DiaTravel, Brain Scan, ' +
-    'sans limite de sacs ni de rappels.',
+    'Toute la famille et les proches : mode parent, partage avec les proches, voyages, ' +
+    'analyse de documents, sans limite de sacs ni de rappels.',
 };
 
 export interface PlanLimits {
@@ -50,10 +50,10 @@ export const QUOTA_SCOPE: Record<QuotaKey, 'account' | 'profile'> = {
 export const QUOTA_LABELS: Record<QuotaKey, string> = {
   maxProfiles: 'Bénéficiaires',
   maxBags: 'Sacs par bénéficiaire',
-  vaultStorageMb: 'Espace DiaVault (Mo)',
+  vaultStorageMb: 'Espace du coffre-fort (Mo)',
   maxActiveReminders: 'Rappels actifs par bénéficiaire',
-  maxCircleMembers: 'Proches DiaCircle par bénéficiaire',
-  maxScansPerMonth: 'Analyses Brain Scan par mois',
+  maxCircleMembers: 'Proches par bénéficiaire',
+  maxScansPerMonth: 'Analyses de documents par mois',
 };
 
 export const PLAN_LIMITS: Record<Plan, PlanLimits> = {

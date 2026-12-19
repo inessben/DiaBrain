@@ -8,16 +8,18 @@ Réduire la charge mentale liée au DT1 en centralisant l'organisation quotidien
 
 ## Fonctionnalités
 
-- **Mon Brain** : espace personnel et informations utilisateur.
-- **Brain Scan** : analyse et structuration de documents.
-- **DiaVault** : stockage sécurisé des documents.
-- **Smart Bags** : gestion des sacs selon les activités.
-- **Ready Check & Bag Reset** : préparation et réorganisation des sacs.
-- **Gestion des stocks** : consommables, quantités et expirations.
+Les noms affichés sont en français ; le nom interne (identifiant de code) est entre parenthèses.
+
+- **Mon espace** (`my-brain`) : espace personnel et informations utilisateur.
+- **Analyse de documents** (`brain-scan`) : analyse et structuration de documents.
+- **Coffre-fort** (`dia-vault`) : stockage sécurisé des documents.
+- **Sacs** (`smart-bags`) : gestion des sacs selon les activités.
+- **Vérification des sacs** (`ready-check`) : préparation et réorganisation des sacs.
+- **Stocks** : consommables, quantités et expirations.
 - **Rappels** : routines et notifications personnalisées.
-- **DiaTravel** : organisation des déplacements.
-- **Timeline** : historique personnel.
-- **DiaCircle** : partage avec les proches.
+- **Voyages** (`dia-travel`) : organisation des déplacements.
+- **Historique** (`timeline`) : historique personnel.
+- **Proches** (`dia-circle`) : partage avec les proches.
 - **Mode parent** : accompagnement d'un enfant.
 - **Carte d'urgence** : informations essentielles accessibles rapidement.
 - **Catalogue matériel** : dispositifs DT1, caractéristiques, versions, compatibilités et

@@ -26,7 +26,7 @@ export interface QuotaContext {
 const MESSAGES: Record<QuotaKey, (limit: number) => string> = {
   maxProfiles: (n) => `Votre offre permet ${n} bénéficiaire${n > 1 ? 's' : ''}.`,
   maxBags: (n) => `Votre offre permet ${n} sacs par bénéficiaire.`,
-  vaultStorageMb: () => 'Espace DiaVault insuffisant pour votre offre.',
+  vaultStorageMb: () => 'Espace du coffre-fort insuffisant pour votre offre.',
   maxActiveReminders: (n) => `Votre offre permet ${n} rappels actifs par bénéficiaire.`,
   maxCircleMembers: (n) =>
     n === 0
@@ -34,8 +34,8 @@ const MESSAGES: Record<QuotaKey, (limit: number) => string> = {
       : `Votre offre permet ${n} proches par bénéficiaire.`,
   maxScansPerMonth: (n) =>
     n === 0
-      ? 'Brain Scan fait partie de DiaBrain+.'
-      : `Votre offre permet ${n} analyses Brain Scan par mois.`,
+      ? "L'analyse de documents fait partie de DiaBrain+."
+      : `Votre offre permet ${n} analyses de documents par mois.`,
 };
 
 /**

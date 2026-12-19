@@ -9,8 +9,9 @@ export default function manifest(): MetadataRoute.Manifest {
     lang: 'fr',
     start_url: '/',
     display: 'standalone',
-    background_color: '#f7f8fb',
-    theme_color: '#3b5bdb',
+    background_color: '#f4f7fb',
+    theme_color: '#1f48c7',
+    // Icône provisoire en attendant le logo définitif (DESIGN.md, « Logo »).
     icons: [{ src: '/icon.svg', sizes: 'any', type: 'image/svg+xml', purpose: 'any' }],
   };
 }

@@ -11,7 +11,7 @@ interface TimelineEntry {
 const REASON_LABELS = {
   use: 'Utilisation',
   restock: 'Réapprovisionnement',
-  scan: 'Réapprovisionnement (Brain Scan)',
+  scan: 'Réapprovisionnement (analyse de document)',
 } as const;
 
 /** Traduit un événement métier en entrée de Timeline (null : rien à historiser). */
@@ -52,13 +52,13 @@ export function toTimelineEntry(e: DomainEvent): TimelineEntry | null {
     case 'bag.checked':
       return {
         feature: 'ready-check',
-        title: `Ready Check : ${e.bag.name}`,
+        title: `Sac vérifié : ${e.bag.name}`,
         payload: { bagId: e.bag.id, ready: e.ready },
       };
     case 'bag.reset':
       return {
         feature: 'ready-check',
-        title: `Bag Reset : ${e.bag.name}`,
+        title: `Sac rangé : ${e.bag.name}`,
         payload: { bagId: e.bag.id, returnedToStock: e.returnedToStock },
       };
     case 'bag.refilled':
@@ -100,13 +100,13 @@ export function toTimelineEntry(e: DomainEvent): TimelineEntry | null {
     case 'scan.completed':
       return {
         feature: 'brain-scan',
-        title: `Brain Scan : ${e.title}`,
+        title: `Document analysé : ${e.title}`,
         payload: { documentId: e.documentId, suggestions: e.suggestions },
       };
     case 'scan.applied':
       return {
         feature: 'brain-scan',
-        title: `Brain Scan appliqué : ${e.title}`,
+        title: `Analyse appliquée : ${e.title}`,
         payload: { documentId: e.documentId, created: e.created, restocked: e.restocked },
       };
     case 'device.added':
@@ -138,7 +138,7 @@ export function toTimelineEntry(e: DomainEvent): TimelineEntry | null {
     case 'circle.accepted':
       return {
         feature: 'dia-circle',
-        title: 'Invitation DiaCircle acceptée',
+        title: 'Invitation de proche acceptée',
         payload: { memberId: e.memberId },
       };
     case 'circle.revoked':

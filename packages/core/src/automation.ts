@@ -96,7 +96,7 @@ export function tripReminders(
     bag: {
       ...base,
       kind: 'bag',
-      title: `Ready Check avant ${t.destination}`,
+      title: `Vérifier le sac avant ${t.destination}`,
       firstAt: notBefore(new Date(t.startDate.getTime() - DEPARTURE_CHECK_LEAD_DAYS * DAY_MS), now),
     },
     restock: t.shortfall?.length

@@ -2,6 +2,7 @@ import {
   FEATURE_IDS,
   atLeast,
   effectivePlan,
+  hasHealthConsent,
   hasFeature,
   memberLevel,
   ownerLevel,
@@ -73,6 +74,8 @@ const MODE_LEVEL: Record<Exclude<AccessMode, 'owner'>, AccessLevel> = {
  *   aucune donnée, elle la met en lecture seule) ;
  * - un proche n'a accès qu'à un partage accepté, non révoqué, non échu, sur une fonctionnalité
  *   partagée, au niveau accordé, et tant que le titulaire a DiaBrain+ ;
+ * - le partage est suspendu tant que le titulaire n'a pas de consentement en vigueur aux
+ *   données de santé (le titulaire lui-même est arrêté avant, par `authenticate`) ;
  * - 404 plutôt que 403 quand l'utilisateur n'a aucun droit : on ne révèle pas qu'un profil existe.
  */
 export class AccessService {
@@ -91,7 +94,9 @@ export class AccessService {
         kind: true,
         firstName: true,
         isManagedChild: true,
-        owner: { select: { plan: true, planExpiresAt: true } },
+        owner: {
+          select: { plan: true, planExpiresAt: true, termsAcceptedAt: true, termsVersion: true },
+        },
         circle: {
           where: {
             userId,
@@ -132,7 +137,8 @@ export class AccessService {
     }
 
     const member = profile.circle[0];
-    if (!member || mode === 'owner') throw notFound();
+    // Titulaire sans consentement en vigueur : ses partages sont suspendus.
+    if (!member || mode === 'owner' || !hasHealthConsent(profile.owner)) throw notFound();
     const role = fromDb<CircleRole>(member.role);
     const level = memberLevel(plan, feature, { ...member, role });
     if (level === 'none') throw notFound();
@@ -185,7 +191,7 @@ export class AccessService {
       };
     }
     const member = profile.circle[0];
-    if (!member) throw notFound();
+    if (!member || !hasHealthConsent(profile.owner)) throw notFound();
     const role = fromDb<CircleRole>(member.role);
     const view = summarize(permissionMap((f) => memberLevel(plan, f, { ...member, role })));
     if (view.readable.length === 0) throw notFound();

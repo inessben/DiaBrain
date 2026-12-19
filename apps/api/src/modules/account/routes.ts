@@ -5,7 +5,7 @@ import { parsePatch } from '../../lib/validation.js';
 
 export async function accountRoutes(app: FastifyInstance) {
   const { account } = app.services;
-  app.addHook('preHandler', app.authenticate);
+  app.addHook('preHandler', app.authenticateAccount);
 
   app.get('/me', async (req) => account.me(req.user.sub));
 

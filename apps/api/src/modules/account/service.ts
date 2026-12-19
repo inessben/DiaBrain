@@ -1,7 +1,9 @@
 import {
   PLAN_LABELS,
   countryName,
+  MEDICAL_DISCLAIMER,
   featuresForPlan,
+  hasHealthConsent,
   jsonLimits,
   regionOf,
   type AccountProfileInput,
@@ -14,6 +16,10 @@ import { notFound, unauthorized } from '../../lib/errors.js';
 import type { ObjectStorage } from '../../lib/storage/types.js';
 import { planOf } from '../../services/access.js';
 import type { AuditService } from '../../services/audit.js';
+import { PrivacyService } from '../privacy/service.js';
+
+/** Format de l'export : à incrémenter à tout changement incompatible de sa structure. */
+const EXPORT_FORMAT_VERSION = 2;
 
 const ACCOUNT_SELECT = {
   id: true,
@@ -36,6 +42,7 @@ export class AccountService {
     private readonly db: PrismaClient,
     private readonly storage: ObjectStorage,
     private readonly audit: AuditService,
+    private readonly privacy: PrivacyService,
   ) {}
 
   /** Compte connecté : profil personnel, offre, bénéficiaires et partages reçus. */
@@ -80,6 +87,8 @@ export class AccountService {
       plusUntil: plan === 'plus' ? user.planExpiresAt : null,
       region: this.presentRegion(user.country),
       createdAt: user.createdAt,
+      /** Faux : consentement aux données de santé retiré ou à renouveler (CONSENT_REQUIRED). */
+      healthConsent: hasHealthConsent(user),
       features: featuresForPlan(plan),
       limits: jsonLimits(plan),
       profiles: user.profiles.map((p) => ({ ...p, kind: fromDb<BeneficiaryKind>(p.kind) })),
@@ -105,21 +114,39 @@ export class AccountService {
     return this.me(userId);
   }
 
-  /** RGPD — droit à la portabilité : toutes les données du compte, en JSON. */
+  /**
+   * RGPD — droits d'accès et à la portabilité : toutes les données du compte et de ses
+   * bénéficiaires, en JSON lisible par une machine. Exclus : secrets (empreintes de mot de
+   * passe et de jetons, jetons push chiffrés, clés de stockage). Les fichiers DiaVault se
+   * téléchargent un à un (`download` de chaque document). Chaque export est audité.
+   */
   async export(userId: string) {
     const user = await this.db.user.findUnique({
       where: { id: userId },
       select: {
         ...ACCOUNT_SELECT,
         trialUsedAt: true,
+        notificationMuted: true,
         subscriptions: true,
+        usage: true,
         relationsSent: true,
         relationsReceived: true,
         circleShares: true,
+        consents: { orderBy: { createdAt: 'asc' } },
         sessions: {
           where: { revokedAt: null },
           select: { deviceName: true, userAgent: true, createdAt: true, expiresAt: true },
         },
+        pushDevices: {
+          select: {
+            platform: true,
+            label: true,
+            createdAt: true,
+            lastSeenAt: true,
+            disabledAt: true,
+          },
+        },
+        notifications: { omit: { userId: true }, orderBy: { createdAt: 'asc' } },
         profiles: {
           include: {
             emergencyCard: { include: { contacts: true } },
@@ -139,7 +166,29 @@ export class AccountService {
       },
     });
     if (!user) throw notFound();
-    return { exportedAt: new Date(), user };
+    const { entries: accessLog } = await this.privacy.accessLog(userId, { limit: 100_000 });
+    await this.audit.record({
+      actorId: userId,
+      action: 'export',
+      entity: 'User',
+      entityId: userId,
+    });
+    return {
+      format: { name: 'diabrain-export', version: EXPORT_FORMAT_VERSION },
+      exportedAt: new Date(),
+      disclaimer: MEDICAL_DISCLAIMER,
+      user: {
+        ...user,
+        profiles: user.profiles.map((p) => ({
+          ...p,
+          documents: p.documents.map((d) => ({
+            ...d,
+            download: `/v1/profiles/${p.id}/vault/documents/${d.id}/download`,
+          })),
+        })),
+      },
+      accessLog,
+    };
   }
 
   /** Choix de la région : le pays filtre le catalogue (disponibilités, compatibilités). */
@@ -170,17 +219,28 @@ export class AccountService {
     if (!user || !(await verifyPassword(password, user.passwordHash))) {
       throw unauthorized('Mot de passe incorrect.');
     }
-    const documents = await this.db.vaultDocument.findMany({
-      where: { profile: { ownerId: userId } },
-      select: { storageKey: true },
+    const profiles = await this.db.profile.findMany({
+      where: { ownerId: userId },
+      select: { id: true, documents: { select: { storageKey: true } } },
     });
-    // Partages et invitations adressés à cet e-mail : sans objet une fois le compte supprimé.
-    await this.db.circleMember.updateMany({
-      where: { invitedEmail: user.email, revokedAt: null },
-      data: { revokedAt: new Date() },
+    // Fichiers d'abord : en cas d'échec, rien n'est supprimé et l'utilisateur peut réessayer,
+    // plutôt qu'un compte effacé laissant des fichiers que plus rien ne référence.
+    await this.storage.delete(profiles.flatMap((p) => p.documents.map((d) => d.storageKey)));
+    await this.db.$transaction(async (tx) => {
+      // Partages et invitations adressés à cet e-mail : sans objet une fois le compte supprimé.
+      await tx.circleMember.updateMany({
+        where: { invitedEmail: user.email, revokedAt: null },
+        data: { revokedAt: new Date() },
+      });
+      await PrivacyService.purgeProfiles(
+        tx,
+        profiles.map((p) => p.id),
+      );
+      // Réponses mémorisées des requêtes rejouables : elles peuvent contenir des données.
+      await tx.idempotencyRecord.deleteMany({ where: { userId } });
+      // Cascade : bénéficiaires et leurs données, sessions, consentements, notifications…
+      await tx.user.delete({ where: { id: userId } });
     });
-    await this.db.user.delete({ where: { id: userId } });
-    await this.storage.delete(documents.map((d) => d.storageKey));
     await this.audit.record({ actorId: null, action: 'delete', entity: 'User', entityId: userId });
   }
 }

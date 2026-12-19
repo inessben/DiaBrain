@@ -17,7 +17,8 @@ export async function authRoutes(app: FastifyInstance) {
   const { auth } = app.services;
   // Limite renforcée contre le bourrage d'identifiants et l'énumération.
   const config = { rateLimit: { max: app.env.AUTH_RATE_LIMIT_MAX, timeWindow: '1 minute' } };
-  const authenticated = { preHandler: app.authenticate };
+  // Sécurité du compte : accessible même sans consentement en vigueur.
+  const authenticated = { preHandler: app.authenticateAccount };
 
   app.post('/auth/register', { config }, async (req, reply) => {
     reply.status(201);

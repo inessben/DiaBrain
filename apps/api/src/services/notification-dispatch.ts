@@ -35,11 +35,13 @@ export class NotificationDispatcher {
   ) {}
 
   async deliverDue(limit = 100): Promise<{ sent: number; failed: number; dropped: number }> {
+    // Horloge de l'application, comme les échéances qu'elle écrit (celle de la base peut dériver).
+    const now = new Date();
     const claimed = await this.db.$queryRaw<{ id: string }[]>`
-      UPDATE "NotificationDelivery" SET "nextAttemptAt" = now() + interval '2 minutes'
+      UPDATE "NotificationDelivery" SET "nextAttemptAt" = ${new Date(now.getTime() + 2 * 60_000)}
       WHERE id IN (
         SELECT id FROM "NotificationDelivery"
-        WHERE status IN ('PENDING', 'FAILED') AND "nextAttemptAt" <= now()
+        WHERE status IN ('PENDING', 'FAILED') AND "nextAttemptAt" <= ${now}
         ORDER BY "nextAttemptAt" LIMIT ${limit}
         FOR UPDATE SKIP LOCKED
       )

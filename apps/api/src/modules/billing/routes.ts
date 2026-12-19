@@ -5,7 +5,7 @@ import { badRequest } from '../../lib/errors.js';
 /** Abonnement du compte connecté : offre, essai, résiliation, quotas. */
 export async function subscriptionRoutes(app: FastifyInstance) {
   const { subscriptions } = app.services;
-  app.addHook('preHandler', app.authenticate);
+  app.addHook('preHandler', app.authenticateAccount);
 
   app.get('/me/subscription', async (req) => subscriptions.summary(req.user.sub));
   app.get('/me/usage', async (req) => subscriptions.usage(req.user.sub));

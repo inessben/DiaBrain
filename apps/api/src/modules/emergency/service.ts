@@ -1,4 +1,4 @@
-import { MEDICAL_DISCLAIMER, type EmergencyShareInput } from '@diabrain/core';
+import { MEDICAL_DISCLAIMER, hasHealthConsent, type EmergencyShareInput } from '@diabrain/core';
 import type { PrismaClient } from '@prisma/client';
 import { randomToken, sha256 } from '../../lib/crypto.js';
 import { notFound } from '../../lib/errors.js';
@@ -98,11 +98,19 @@ export class EmergencyService {
         id: true,
         profileId: true,
         revokedAt: true,
-        profile: { select: { emergencyCard: { include: { contacts: true } } } },
+        profile: {
+          select: {
+            emergencyCard: { include: { contacts: true } },
+            owner: { select: { termsAcceptedAt: true, termsVersion: true } },
+          },
+        },
       },
     });
     const card = share?.profile.emergencyCard;
-    if (!share || share.revokedAt || !card) throw notFound();
+    // Consentement du titulaire retiré : le lien est suspendu (la copie hors ligne demeure).
+    if (!share || share.revokedAt || !card || !hasHealthConsent(share.profile.owner)) {
+      throw notFound();
+    }
     await this.db.emergencyShare.update({
       where: { id: share.id },
       data: { lastAccessAt: new Date() },

@@ -167,13 +167,15 @@ export class EventBus {
    * (`FOR UPDATE SKIP LOCKED` + bail) par un seul d'entre eux.
    */
   async retryDue(limit = 50): Promise<number> {
+    // Horloge de l'application, comme les échéances qu'elle écrit (celle de la base peut dériver).
+    const now = new Date();
     const claimed = await this.db.$queryRaw<
       { id: string; payload: unknown; pending: string[]; attempts: number; createdAt: Date }[]
     >`
-      UPDATE "OutboxEvent" SET "nextAttemptAt" = now() + ${this.leaseMs} * interval '1 millisecond'
+      UPDATE "OutboxEvent" SET "nextAttemptAt" = ${new Date(now.getTime() + this.leaseMs)}
       WHERE id IN (
         SELECT id FROM "OutboxEvent"
-        WHERE "completedAt" IS NULL AND "deadAt" IS NULL AND "nextAttemptAt" <= now()
+        WHERE "completedAt" IS NULL AND "deadAt" IS NULL AND "nextAttemptAt" <= ${now}
         ORDER BY "createdAt"
         LIMIT ${limit}
         FOR UPDATE SKIP LOCKED

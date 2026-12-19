@@ -13,6 +13,7 @@ import { CircleService } from '../modules/circle/service.js';
 import { DeviceService } from '../modules/devices/service.js';
 import { EmergencyService } from '../modules/emergency/service.js';
 import { NotificationService } from '../modules/notifications/service.js';
+import { PrivacyService } from '../modules/privacy/service.js';
 import { ProfileService } from '../modules/profiles/service.js';
 import { RelationService } from '../modules/relations/service.js';
 import { ReminderService } from '../modules/reminders/service.js';
@@ -57,6 +58,7 @@ export function createServices({
   const access = new AccessService(db, audit);
   const quotas = new QuotaService(db);
   const notifications = new NotificationService(db, box);
+  const privacy = new PrivacyService(db, audit);
 
   // Interconnexion des modules : chaque événement métier, enregistré dans l'outbox, alimente
   // la Timeline, les rappels automatiques et les notifications ; un abonné en échec est
@@ -86,7 +88,8 @@ export function createServices({
     ),
     sync: new SyncService(db, access, env.SYNC_RETENTION_DAYS),
     auth: new AuthService(db, env, audit, mailer, signAccessToken),
-    account: new AccountService(db, storage, audit),
+    privacy,
+    account: new AccountService(db, storage, audit, privacy),
     subscriptions: new SubscriptionService(db, env, audit, quotas),
     profiles: new ProfileService(db, access, audit, storage, events, quotas),
     beneficiaries: new BeneficiaryService(db, env, access, audit, events, quotas, mailer),

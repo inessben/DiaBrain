@@ -8,6 +8,7 @@ import { createIntegrations, type Integrations } from './integrations.js';
 import { createJobs } from './jobs.js';
 import { JobRunner } from './lib/job-runner.js';
 import { accountRoutes } from './modules/account/routes.js';
+import { privacyRoutes } from './modules/privacy/routes.js';
 import { authRoutes } from './modules/auth/routes.js';
 import { bagRoutes } from './modules/bags/routes.js';
 import { beneficiaryRoutes } from './modules/beneficiaries/routes.js';
@@ -105,6 +106,7 @@ export async function buildApp(env: Env, deps: AppDeps = {}) {
     async (v1) => {
       await v1.register(authRoutes);
       await v1.register(accountRoutes);
+      await v1.register(privacyRoutes);
       await v1.register(subscriptionRoutes);
       await v1.register(billingWebhookRoutes);
       await v1.register(profileRoutes);

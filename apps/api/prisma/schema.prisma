@@ -28,7 +28,8 @@ model User {
   /// ou un transfert adressé à cet e-mail, et pour l'essai DiaBrain+.
   emailVerifiedAt   DateTime?
   passwordChangedAt DateTime?
-  /// Consentement au traitement des données de santé et version des conditions acceptées.
+  /// Consentement au traitement des données de santé et version des conditions acceptées
+  /// (copie de l'état courant de ConsentRecord, contrôlée à chaque requête) ; null : retiré.
   termsAcceptedAt   DateTime?
   termsVersion      String?
   // Profil personnel du titulaire (pas de donnée de santé).
@@ -61,6 +62,23 @@ model User {
   notificationMuted String[]          @default([])
   pushDevices       PushDevice[]
   notifications     Notification[]
+  consents          ConsentRecord[]
+}
+
+/// Journal des consentements (RGPD) : chaque accord ou retrait est ajouté, jamais modifié.
+/// L'état d'une finalité est son dernier enregistrement. Aucune adresse IP.
+model ConsentRecord {
+  id        String   @id @default(cuid())
+  userId    String
+  user      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  /// Finalité (core CONSENT_PURPOSES).
+  purpose   String
+  granted   Boolean
+  /// Version du texte présenté.
+  version   String
+  createdAt DateTime @default(now())
+
+  @@index([userId, purpose, createdAt])
 }
 
 enum AuthTokenPurpose {

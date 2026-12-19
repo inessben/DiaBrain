@@ -271,7 +271,7 @@ chaque paire du matériel en cours ; un équipement personnalisé ou non listé 
 **Compte et profil personnel.** Le compte (`User`) authentifie et porte le profil personnel du
 titulaire (prénom, nom, langue, fuseau horaire : `PATCH /v1/me`), son offre et ses abonnements.
 L'inscription exige le consentement explicite au traitement de données de santé
-(`acceptTerms`, version `TERMS_VERSION` enregistrée). Un lien envoyé par e-mail confirme
+(`acceptTerms`, version `TERMS_VERSION` enregistrée ; voir « Protection des données »). Un lien envoyé par e-mail confirme
 l'adresse ; il faut une adresse vérifiée pour accepter ce qui lui est adressé (partage,
 relation, transfert) et pour l'essai DiaBrain+, sinon créer un compte avec l'e-mail d'autrui
 suffirait à intercepter ses invitations.
@@ -306,6 +306,58 @@ Supprimer, transférer et gérer les partages restent réservés au titulaire. D
 Mode parent ne se partagent pas ; une fonctionnalité partagée entraîne ses dépendances en
 lecture (`ready-check` → `smart-bags`, `brain-scan` → `dia-vault`). Le titulaire consulte
 le journal des accès de ses proches (`…/circle/activity`).
+
+### Protection des données
+
+DiaBrain traite des données de santé (RGPD, art. 9) : consentement explicite, accès tracés et
+visibles, export et effacement à la demande. Code : `core/privacy.ts`,
+`apps/api/src/modules/privacy`, `AccountService` (export, suppression).
+
+**Consentements.** Deux finalités (`CONSENT_PURPOSES`) : `health-data` (obligatoire) et
+`product-news` (facultative, désactivée par défaut, `productNews` à l'inscription). Chaque
+accord ou retrait est ajouté à `ConsentRecord` (jamais modifié, sans adresse IP) : c'est la
+preuve du consentement. L'état de `health-data` est recopié sur le compte
+(`termsAcceptedAt`, `termsVersion`) et contrôlé par `app.authenticate` **à chaque requête** :
+
+| Situation                                               | Effet                                                                                         |
+| ------------------------------------------------------- | --------------------------------------------------------------------------------------------- |
+| Consentement retiré (`PUT /v1/me/consents/health-data`) | 403 `CONSENT_REQUIRED` pour le titulaire, immédiatement (sans attendre l'expiration du jeton) |
+| Nouvelle version des conditions (`TERMS_VERSION`)       | idem jusqu'au nouvel accord, qui doit citer la version en vigueur (sinon 409)                 |
+| Proches DiaCircle du titulaire                          | 404 : partages suspendus (`AccessService`)                                                    |
+| Lien public de la carte d'urgence                       | 404 : suspendu (la copie hors ligne de l'appareil demeure)                                    |
+| Rappels et notifications                                | plus aucun (`profileRecipients`)                                                              |
+
+Rien n'est effacé : un nouvel accord rétablit tout. Restent accessibles sans consentement
+(`app.authenticateAccount`) : compte, sessions, mot de passe, consentements, journal d'accès,
+abonnement, export et suppression.
+
+**Accès.** `GET /v1/me/access-log` présente au titulaire le journal d'audit qui le concerne :
+consultations et modifications des données de ses bénéficiaires par d'autres (proche nommé,
+lien d'urgence, traitement automatique, compte supprimé) et événements de son compte
+(connexions, mot de passe, consentements, exports). Jamais de contenu. Pagination `before`.
+Par profil, `GET …/circle/activity` détaille les accès des proches.
+
+**Export** (`GET /v1/me/export`, droits d'accès et de portabilité). JSON versionné (`format`)
+: compte, consentements, sessions, appareils push, notifications, abonnements, usage,
+relations, partages, bénéficiaires et toutes leurs données, journal d'accès. Sans secret
+(empreintes de mot de passe et de jetons, jetons push chiffrés, clés de stockage) ; chaque
+document indique son chemin de téléchargement. Chaque export est audité.
+
+**Effacement** (`DELETE /v1/me`, mot de passe ; `DELETE /v1/profiles/:id` pour un bénéficiaire).
+Fichiers supprimés d'abord (un échec n'efface rien et peut être réessayé), puis en une
+transaction : invitations reçues révoquées, traces sans clé étrangère purgées
+(`PrivacyService.purgeProfiles` : événements de l'outbox, notifications reçues par les proches ;
+réponses mémorisées d'`Idempotency-Key`), puis compte et cascade (bénéficiaires, données,
+sessions, consentements, notifications, appareils). Conservés : le journal d'audit (traçabilité
+HDS, identifiants sans contenu, l'auteur n'est plus rattachable à personne) et le journal de
+synchronisation (identifiants seuls, il signale la suppression aux appareils des proches,
+purgé après `SYNC_RETENTION_DAYS`). Les e-mails en file, chiffrés, sont purgés après 7 jours.
+
+**Périmètre non médical.** Le modèle de données et les schémas d'entrée ne contiennent aucun
+champ de dose, de glycémie ou de paramètre de traitement : `privacy.test.ts` le vérifie sur
+tous les modèles Prisma et tous les schémas zod de `core` (`OUT_OF_SCOPE_FIELD`). Brain Scan
+n'extrait aucune posologie (`stripDoses`). Le texte libre saisi par l'utilisateur (notes,
+consignes de la carte d'urgence) est affiché tel quel, jamais interprété.
 
 ### Offres, quotas et abonnements
 
@@ -356,6 +408,8 @@ sous `/v1/profiles/:profileId/...`.
 | GET/DEL | `/v1/auth/sessions[/:id]` (appareils connectés)               | connecté                     |
 | POST    | `/v1/auth/verify-email[/request]`, `/password/forgot\|reset`  | public (lien e-mail)         |
 | GET/DEL | `/v1/me`, `GET /v1/me/export`                                 | connecté (RGPD)              |
+| GET/PUT | `/v1/me/consents[/:purpose]`                                  | connecté (RGPD)              |
+| GET     | `/v1/me/access-log?before=&limit=`                            | connecté (RGPD)              |
 | PATCH   | `/v1/me` (profil personnel)                                   | connecté                     |
 | GET     | `/v1/me/subscription`, `/v1/me/usage`                         | connecté                     |
 | POST    | `/v1/me/subscription/trial`, `/cancel`, `/resume`             | connecté                     |
@@ -418,14 +472,15 @@ stocke le format Prisma (`PUMP_CONSUMABLE`). La conversion se fait dans les serv
 | Fichiers         | Envoi et téléchargement par URL S3 signées de 5 min. Type et taille sont signés, puis la taille est revérifiée à la finalisation. Clés opaques, jamais exposées. Liste blanche de types MIME, 20 Mo max, quota par offre. |
 | Journaux         | En-têtes `authorization` et `cookie` masqués. Aucune donnée de santé journalisée. Messages d'erreur 500 génériques.                                                                                                       |
 | Audit            | `AuditLog` : qui, quoi, sur quel objet, quand, sans contenu. Tout accès d'un proche y est tracé.                                                                                                                          |
-| RGPD             | Export complet (`GET /v1/me/export`), suppression du compte et des fichiers (`DELETE /v1/me`, confirmée par mot de passe).                                                                                                |
+| RGPD             | Consentements versionnés et journalisés, contrôlés à chaque requête ; journal d'accès ; export complet sans secret ; effacement du compte, des fichiers et des traces dérivées (voir « Protection des données »).         |
 | Configuration    | En production, l'API refuse de démarrer avec un secret d'exemple, un secret JWT de moins de 64 caractères, un CORS non HTTPS ou un stockage non chiffré.                                                                  |
 
 ## Principes
 
 - **Pas de décision médicale.** Le code ne manipule que de la logistique : objets, quantités de
   consommables, dates, documents, partages. Il ne calcule aucune dose et n'interprète aucune
-  donnée glycémique. Tous les clients affichent `MEDICAL_DISCLAIMER`.
+  donnée glycémique. Tous les clients affichent `MEDICAL_DISCLAIMER`. Un test refuse tout
+  champ de dose, de glycémie ou de traitement dans le modèle de données et les schémas.
 - **Confidentialité.** En production, les données de santé sont hébergées chez un hébergeur HDS
   et chiffrées au repos (base et stockage objet). Le partage DiaCircle est explicite, fait
   fonctionnalité par fonctionnalité, et révocable.

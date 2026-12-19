@@ -16,6 +16,7 @@ import {
 import { badRequest, conflict, notFound, unauthorized } from '../../lib/errors.js';
 import type { Mailer } from '../../lib/mail.js';
 import type { AuditService } from '../../services/audit.js';
+import { PrivacyService } from '../privacy/service.js';
 
 /** Jeton d'accès : `sub` = compte, `sid` = famille de sessions (appareil). */
 export type SignAccessToken = (userId: string, sessionId: string) => string;
@@ -53,16 +54,23 @@ export class AuthService {
     const passwordHash = await hashPassword(input.password);
     let user;
     try {
-      user = await this.db.user.create({
-        data: {
-          email: input.email,
-          passwordHash,
-          firstName: input.firstName ?? null,
-          ...(input.locale && { locale: input.locale }),
-          ...(input.timezone && { timezone: input.timezone }),
-          termsAcceptedAt: new Date(),
-          termsVersion: TERMS_VERSION,
-        },
+      user = await this.db.$transaction(async (tx) => {
+        const created = await tx.user.create({
+          data: {
+            email: input.email,
+            passwordHash,
+            firstName: input.firstName ?? null,
+            ...(input.locale && { locale: input.locale }),
+            ...(input.timezone && { timezone: input.timezone }),
+            termsAcceptedAt: new Date(),
+            termsVersion: TERMS_VERSION,
+          },
+        });
+        // Preuve du consentement (RGPD, art. 7.1) : journal des consentements.
+        await PrivacyService.recordInitial(tx, created.id, {
+          productNews: input.productNews ?? false,
+        });
+        return created;
       });
     } catch (err) {
       if (err instanceof Prisma.PrismaClientKnownRequestError && err.code === 'P2002') {

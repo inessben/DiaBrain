@@ -1,4 +1,4 @@
-import { memberLevel, type CircleRole, type FeatureId } from '@diabrain/core';
+import { hasHealthConsent, memberLevel, type CircleRole, type FeatureId } from '@diabrain/core';
 import type { PrismaClient } from '@prisma/client';
 import { fromDb } from '../lib/enums.js';
 import type { NotificationService } from '../modules/notifications/service.js';
@@ -20,7 +20,9 @@ export async function profileRecipients(
     where: { id: profileId },
     select: {
       ownerId: true,
-      owner: { select: { plan: true, planExpiresAt: true } },
+      owner: {
+        select: { plan: true, planExpiresAt: true, termsAcceptedAt: true, termsVersion: true },
+      },
       circle: {
         where: {
           userId: { not: null },
@@ -32,7 +34,8 @@ export async function profileRecipients(
       },
     },
   });
-  if (!profile) return [];
+  // Consentement du titulaire retiré ou à renouveler : aucun traitement, aucune notification.
+  if (!profile || !hasHealthConsent(profile.owner)) return [];
   const plan = planOf(profile.owner, now);
   const members = profile.circle
     .filter(

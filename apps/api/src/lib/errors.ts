@@ -27,3 +27,14 @@ export const planRequired = (message: string) => new AppError(402, 'PLAN_REQUIRE
 /** Limite de l'offre atteinte : le client peut proposer DiaBrain+ ou un nettoyage. */
 export const quotaExceeded = (message: string, details: Record<string, unknown>) =>
   new AppError(402, 'QUOTA_EXCEEDED', message, details);
+
+/**
+ * Consentement au traitement des données de santé absent, retiré ou à renouveler (nouvelle
+ * version des conditions) : le client affiche le texte en vigueur (`GET /v1/me/consents`).
+ */
+export const consentRequired = () =>
+  new AppError(
+    403,
+    'CONSENT_REQUIRED',
+    'Votre accord au traitement de vos données de santé est nécessaire pour continuer.',
+  );

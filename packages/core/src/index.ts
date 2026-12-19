@@ -1,4 +1,5 @@
 export * from './safety.js';
+export * from './privacy.js';
 export * from './features.js';
 export * from './plans.js';
 export * from './permissions.js';

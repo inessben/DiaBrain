@@ -39,6 +39,8 @@ export const registerSchema = z.object({
    * des conditions d'utilisation. Sans lui, aucun compte n'est créé.
    */
   acceptTerms: z.literal(true),
+  /** E-mails d'information sur le produit : facultatif, désactivé sans accord explicite. */
+  productNews: z.boolean().optional(),
   deviceName: deviceNameSchema,
 });
 export type RegisterInput = z.infer<typeof registerSchema>;

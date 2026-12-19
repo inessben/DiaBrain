@@ -14,7 +14,10 @@ export type AuditAction =
   | 'password-reset-request'
   | 'password-change'
   | 'transfer'
-  | 'subscription';
+  | 'subscription'
+  | 'consent-grant'
+  | 'consent-withdraw'
+  | 'export';
 
 export interface AuditEntry {
   actorId: string | null;

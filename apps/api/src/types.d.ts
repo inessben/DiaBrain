@@ -8,8 +8,13 @@ declare module 'fastify' {
     env: Env;
     db: PrismaClient;
     services: Services;
-    /** À placer en preHandler de toute route qui exige un utilisateur connecté. */
+    /**
+     * À placer en preHandler de toute route qui exige un utilisateur connecté : vérifie aussi
+     * que son consentement aux données de santé est en vigueur.
+     */
     authenticate: preHandlerAsyncHookHandler;
+    /** Identité seule : gestion du compte, accessible même sans consentement en vigueur. */
+    authenticateAccount: preHandlerAsyncHookHandler;
   }
 }
 

@@ -44,12 +44,14 @@ export class DocumentProcessor {
   /** Réserve et traite les documents en attente (plusieurs workers possibles). */
   async processDue(limit = 10): Promise<Record<ProcessingOutcome, number>> {
     const leaseMs = this.options.leaseMs ?? 5 * 60_000;
+    // Horloge de l'application, comme les échéances qu'elle écrit (celle de la base peut dériver).
+    const now = new Date();
     const claimed = await this.db.$queryRaw<{ id: string }[]>`
-      UPDATE "VaultDocument" SET "processingNextAt" = now() + ${leaseMs} * interval '1 millisecond'
+      UPDATE "VaultDocument" SET "processingNextAt" = ${new Date(now.getTime() + leaseMs)}
       WHERE id IN (
         SELECT id FROM "VaultDocument"
         WHERE "uploadedAt" IS NOT NULL AND "processingStatus" = 'PENDING'
-          AND "processingNextAt" <= now()
+          AND "processingNextAt" <= ${now}
         ORDER BY "uploadedAt"
         LIMIT ${limit}
         FOR UPDATE SKIP LOCKED

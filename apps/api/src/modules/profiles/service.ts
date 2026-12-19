@@ -11,6 +11,7 @@ import { conflict, notFound, planRequired } from '../../lib/errors.js';
 import type { ObjectStorage } from '../../lib/storage/types.js';
 import { planOf, type AccessService } from '../../services/access.js';
 import type { AuditService } from '../../services/audit.js';
+import { PrivacyService } from '../privacy/service.js';
 import type { EventBus } from '../../services/events.js';
 import type { QuotaService } from '../../services/quota.js';
 
@@ -130,8 +131,12 @@ export class ProfileService {
       where: { profileId },
       select: { storageKey: true },
     });
-    await this.db.profile.delete({ where: { id: profileId } });
+    // Fichiers d'abord (voir AccountService.delete), puis le profil et ses traces dérivées.
     await this.storage.delete(docs.map((d) => d.storageKey));
+    await this.db.$transaction(async (tx) => {
+      await PrivacyService.purgeProfiles(tx, [profileId]);
+      await tx.profile.delete({ where: { id: profileId } });
+    });
     await this.audit.record({
       actorId: userId,
       profileId,

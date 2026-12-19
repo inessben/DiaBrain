@@ -15,7 +15,8 @@ declare module 'fastify' {
 
 declare module '@fastify/jwt' {
   interface FastifyJWT {
-    payload: { sub: string };
-    user: { sub: string };
+    /** sub : compte ; sid : famille de sessions (appareil), absente des anciens jetons. */
+    payload: { sub: string; sid: string };
+    user: { sub: string; sid?: string };
   }
 }

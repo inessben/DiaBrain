@@ -1,5 +1,6 @@
 export * from './common.js';
 export * from './auth.js';
+export * from './account.js';
 export * from './profile.js';
 export * from './stock.js';
 export * from './bags.js';
@@ -7,3 +8,4 @@ export * from './reminders.js';
 export * from './travel.js';
 export * from './vault.js';
 export * from './circle.js';
+export * from './sync.js';

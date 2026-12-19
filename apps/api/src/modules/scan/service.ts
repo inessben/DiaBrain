@@ -17,6 +17,7 @@ import { badRequest, conflict, notFound } from '../../lib/errors.js';
 import type { AccessService } from '../../services/access.js';
 import type { AuditService } from '../../services/audit.js';
 import type { DomainEvent, EventBus } from '../../services/events.js';
+import type { QuotaService } from '../../services/quota.js';
 import { moveStock } from '../../services/stock-ledger.js';
 import { VISIBLE } from '../catalog/service.js';
 import { presentDocument } from '../vault/service.js';
@@ -37,12 +38,15 @@ export class ScanService {
     private readonly access: AccessService,
     private readonly audit: AuditService,
     private readonly events: EventBus,
+    private readonly quotas: QuotaService,
   ) {}
 
   async scan(userId: string, profileId: string, documentId: string, text: string) {
-    await this.access.profile(userId, profileId, 'brain-scan', 'write');
+    const { plan, ownerId } = await this.access.profile(userId, profileId, 'brain-scan', 'write');
     await this.access.profile(userId, profileId, 'dia-vault', 'write');
     const doc = await this.find(profileId, documentId);
+    // Analyses mensuelles du compte titulaire (quel que soit l'auteur : titulaire ou proche).
+    await this.quotas.consume(plan, ownerId, 'maxScansPerMonth');
     const [catalog, supplies] = await Promise.all([
       this.db.catalogItem.findMany({
         where: VISIBLE,
@@ -102,9 +106,10 @@ export class ScanService {
       if (!result.supplies[s.index]) throw badRequest('SCAN_INDEX', 'Proposition inconnue.');
     }
 
-    const events: DomainEvent[] = [];
     const counts = { created: 0, restocked: 0 };
-    const { document, supplies } = await this.db.$transaction(async (tx) => {
+    // Écritures et événements dans une seule transaction (outbox) : stocks, document et
+    // rappels ne peuvent pas diverger, même si le processus s'arrête au milieu.
+    const { document, supplies, recorded } = await this.db.$transaction(async (tx) => {
       const touched: { event: 'created' | 'moved'; supply: SupplyItem; delta: number }[] = [];
       for (const choice of input.supplies) {
         const suggestion = result.supplies[choice.index]!;
@@ -156,33 +161,34 @@ export class ScanService {
           }),
         },
       });
-      return { document, supplies: touched };
-    });
-
-    for (const t of supplies) {
-      events.push(
-        t.event === 'created'
-          ? { type: 'supply.created', profileId, actorId: userId, supply: t.supply }
-          : {
-              type: 'stock.moved',
-              profileId,
-              actorId: userId,
-              supply: t.supply,
-              delta: t.delta,
-              reason: 'scan',
-            },
-      );
-    }
-    if (input.updateDocument) {
-      events.push({ type: 'document.updated', profileId, actorId: userId, document });
-    }
-    events.push({
-      type: 'scan.applied',
-      profileId,
-      actorId: userId,
-      documentId: doc.id,
-      title: document.title,
-      ...counts,
+      const events: DomainEvent[] = [];
+      for (const t of touched) {
+        events.push(
+          t.event === 'created'
+            ? { type: 'supply.created', profileId, actorId: userId, supply: t.supply }
+            : {
+                type: 'stock.moved',
+                profileId,
+                actorId: userId,
+                supply: t.supply,
+                delta: t.delta,
+                reason: 'scan',
+              },
+        );
+      }
+      if (input.updateDocument) {
+        events.push({ type: 'document.updated', profileId, actorId: userId, document });
+      }
+      events.push({
+        type: 'scan.applied',
+        profileId,
+        actorId: userId,
+        documentId: doc.id,
+        title: document.title,
+        ...counts,
+      });
+      const recorded = await this.events.record(tx, ...events);
+      return { document, supplies: touched, recorded };
     });
     await this.audit.record({
       actorId: userId,
@@ -191,7 +197,7 @@ export class ScanService {
       entity: 'VaultDocument',
       entityId: doc.id,
     });
-    await this.events.publish(...events);
+    await this.events.dispatch(recorded);
     return {
       document: presentDocument(document),
       supplies: supplies.map((s) => mapEnums(s.supply, ['category'])),
@@ -200,8 +206,9 @@ export class ScanService {
   }
 
   private async find(profileId: string, id: string) {
+    // Un fichier refusé (type, contenu actif, antivirus) n'alimente aucun autre module.
     const doc = await this.db.vaultDocument.findFirst({
-      where: { id, profileId, uploadedAt: { not: null } },
+      where: { id, profileId, uploadedAt: { not: null }, processingStatus: { not: 'REJECTED' } },
     });
     if (!doc) throw notFound();
     return doc;

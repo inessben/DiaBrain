@@ -4,6 +4,8 @@ export class AppError extends Error {
     readonly statusCode: number,
     readonly code: string,
     message: string,
+    /** Informations structurées pour le client (ex. quota atteint), jamais de donnée de santé. */
+    readonly details?: Record<string, unknown>,
   ) {
     super(message);
     this.name = 'AppError';
@@ -19,5 +21,9 @@ export const notFound = (message = 'Ressource introuvable.') =>
   new AppError(404, 'NOT_FOUND', message);
 export const conflict = (code: string, message: string) => new AppError(409, code, message);
 
-/** Fonctionnalité réservée à DiaBrain+ ou limite de l'offre atteinte. */
+/** Fonctionnalité réservée à DiaBrain+. */
 export const planRequired = (message: string) => new AppError(402, 'PLAN_REQUIRED', message);
+
+/** Limite de l'offre atteinte : le client peut proposer DiaBrain+ ou un nettoyage. */
+export const quotaExceeded = (message: string, details: Record<string, unknown>) =>
+  new AppError(402, 'QUOTA_EXCEEDED', message, details);

@@ -1,19 +1,32 @@
 import {
   emergencyCardSchema,
   hasFeature,
+  type BeneficiaryKind,
   type EmergencyCardInput,
   type ProfileInput,
 } from '@diabrain/core';
-import type { PrismaClient } from '@prisma/client';
-import type { Plan } from '@diabrain/core';
-import { fromDb } from '../../lib/enums.js';
-import { notFound, planRequired } from '../../lib/errors.js';
+import type { BeneficiaryKind as DbKind, Prisma, PrismaClient, Profile } from '@prisma/client';
+import { fromDb, toDb } from '../../lib/enums.js';
+import { conflict, notFound, planRequired } from '../../lib/errors.js';
 import type { ObjectStorage } from '../../lib/storage/types.js';
-import type { AccessService } from '../../services/access.js';
+import { planOf, type AccessService } from '../../services/access.js';
 import type { AuditService } from '../../services/audit.js';
 import type { EventBus } from '../../services/events.js';
+import type { QuotaService } from '../../services/quota.js';
 
-/** Mon Brain, Mode parent et Carte d'urgence. */
+export const presentProfile = (p: Profile) => ({ ...p, kind: fromDb<BeneficiaryKind>(p.kind) });
+
+/** `kind` fait foi ; `isManagedChild` (ancien champ) en est déduit, ou le déduit s'il est seul. */
+function resolveKind(input: Partial<ProfileInput>): BeneficiaryKind | undefined {
+  if (input.kind) return input.kind;
+  if (input.isManagedChild !== undefined) return input.isManagedChild ? 'child' : 'self';
+  return undefined;
+}
+
+const PARENT_MODE_REQUIRED =
+  'Gérer un autre bénéficiaire que vous fait partie du Mode parent (DiaBrain+).';
+
+/** Bénéficiaires (Mon Brain, Mode parent) et Carte d'urgence. */
 export class ProfileService {
   constructor(
     private readonly db: PrismaClient,
@@ -21,24 +34,45 @@ export class ProfileService {
     private readonly audit: AuditService,
     private readonly storage: ObjectStorage,
     private readonly events: EventBus,
+    private readonly quotas: QuotaService,
   ) {}
 
-  list(userId: string) {
-    return this.db.profile.findMany({ where: { ownerId: userId }, orderBy: { createdAt: 'asc' } });
+  async list(userId: string) {
+    const profiles = await this.db.profile.findMany({
+      where: { ownerId: userId },
+      orderBy: { createdAt: 'asc' },
+    });
+    return profiles.map(presentProfile);
   }
 
+  /**
+   * Règles : un seul bénéficiaire « soi-même » par compte ; un enfant ou un proche aidé
+   * relève du Mode parent (DiaBrain+) ; le nombre de bénéficiaires suit l'offre.
+   */
   async create(userId: string, input: ProfileInput) {
     const user = await this.db.user.findUnique({
       where: { id: userId },
-      select: { plan: true, _count: { select: { profiles: true } } },
+      select: { plan: true, planExpiresAt: true },
     });
     if (!user) throw notFound();
-    // Offre gratuite : un seul profil, le sien. Plusieurs profils = Mode parent (DiaBrain+).
-    const needsParentMode = input.isManagedChild || user._count.profiles >= 1;
-    if (needsParentMode && !hasFeature(fromDb<Plan>(user.plan), 'parent-mode')) {
-      throw planRequired('Gérer plusieurs profils nécessite le Mode parent (DiaBrain+).');
+    const plan = planOf(user);
+    const kind = resolveKind(input) ?? 'self';
+    if (kind !== 'self' && !hasFeature(plan, 'parent-mode')) {
+      throw planRequired(PARENT_MODE_REQUIRED);
     }
-    const profile = await this.db.profile.create({ data: { ...input, ownerId: userId } });
+    if (kind === 'self' && (await this.hasSelf(userId))) {
+      throw conflict('SELF_EXISTS', 'Votre compte a déjà son propre profil.');
+    }
+    await this.quotas.assert(plan, 'maxProfiles', { ownerId: userId });
+    const { kind: _kind, isManagedChild: _child, ...fields } = input;
+    const profile = await this.db.profile.create({
+      data: {
+        ...fields,
+        ownerId: userId,
+        kind: toDb<DbKind>(kind),
+        isManagedChild: kind === 'child',
+      },
+    });
     await this.audit.record({
       actorId: userId,
       profileId: profile.id,
@@ -53,17 +87,33 @@ export class ProfileService {
       firstName: profile.firstName,
       isManagedChild: profile.isManagedChild,
     });
-    return profile;
+    return presentProfile(profile);
   }
 
   async get(userId: string, profileId: string) {
     await this.access.profile(userId, profileId, 'my-brain', 'read');
-    return this.db.profile.findUniqueOrThrow({ where: { id: profileId } });
+    return presentProfile(await this.db.profile.findUniqueOrThrow({ where: { id: profileId } }));
   }
 
+  /** Titulaire, ou tuteur (guardian) à qui Mon Brain est partagé en écriture. */
   async update(userId: string, profileId: string, input: Partial<ProfileInput>) {
-    await this.access.profile(userId, profileId, 'my-brain', 'owner');
-    const profile = await this.db.profile.update({ where: { id: profileId }, data: input });
+    const access = await this.access.profile(userId, profileId, 'my-brain', 'manage');
+    const { kind: _kind, isManagedChild: _child, ...fields } = input;
+    const data: Prisma.ProfileUpdateInput = { ...fields };
+    const kind = resolveKind(input);
+    if (kind && kind !== access.kind) {
+      // Requalifier un bénéficiaire (soi-même, enfant, proche) reste l'affaire du titulaire.
+      if (!access.isOwner) await this.access.profile(userId, profileId, 'my-brain', 'owner');
+      if (kind === 'self' && (await this.hasSelf(access.ownerId))) {
+        throw conflict('SELF_EXISTS', 'Votre compte a déjà son propre profil.');
+      }
+      if (kind !== 'self' && !hasFeature(access.plan, 'parent-mode')) {
+        throw planRequired(PARENT_MODE_REQUIRED);
+      }
+      data.kind = toDb<DbKind>(kind);
+      data.isManagedChild = kind === 'child';
+    }
+    const profile = await this.db.profile.update({ where: { id: profileId }, data });
     await this.audit.record({
       actorId: userId,
       profileId,
@@ -71,7 +121,7 @@ export class ProfileService {
       entity: 'Profile',
       entityId: profileId,
     });
-    return profile;
+    return presentProfile(profile);
   }
 
   async delete(userId: string, profileId: string) {
@@ -89,6 +139,10 @@ export class ProfileService {
       entity: 'Profile',
       entityId: profileId,
     });
+  }
+
+  private async hasSelf(ownerId: string) {
+    return (await this.db.profile.count({ where: { ownerId, kind: 'SELF' } })) > 0;
   }
 
   async getEmergencyCard(userId: string, profileId: string) {

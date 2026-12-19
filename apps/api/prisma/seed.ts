@@ -5,6 +5,7 @@
  */
 import { readFile } from 'node:fs/promises';
 import { PrismaClient } from '@prisma/client';
+import { TERMS_VERSION } from '@diabrain/core';
 import { hashPassword } from '../src/lib/crypto.js';
 import { importCatalog } from '../src/services/catalog-import.js';
 
@@ -27,10 +28,28 @@ async function main() {
     create: {
       email,
       passwordHash: await hashPassword('demo-diabrain-local'),
-      plan: 'PLUS',
+      emailVerifiedAt: new Date(),
+      termsAcceptedAt: new Date(),
+      termsVersion: TERMS_VERSION,
+      firstName: 'Démo',
       country: 'FR',
     },
   });
+  // DiaBrain+ offert au compte de démonstration, comme le ferait un geste commercial.
+  const until = new Date(Date.now() + 365 * 24 * 60 * 60 * 1000);
+  await db.subscription.upsert({
+    where: { provider_externalId: { provider: 'DIABRAIN', externalId: 'offer-demo' } },
+    create: {
+      userId: user.id,
+      provider: 'DIABRAIN',
+      externalId: 'offer-demo',
+      status: 'ACTIVE',
+      period: 'OFFERED',
+      currentPeriodEnd: until,
+    },
+    update: { status: 'ACTIVE', currentPeriodEnd: until },
+  });
+  await db.user.update({ where: { id: user.id }, data: { plan: 'PLUS', planExpiresAt: until } });
   if ((await db.profile.count({ where: { ownerId: user.id } })) === 0) {
     await db.profile.create({
       data: {

@@ -21,40 +21,50 @@ import type { DomainEvent } from './events.js';
 export class AutoReminderPolicy {
   constructor(private readonly db: PrismaClient) {}
 
+  /**
+   * Convergent : l'objet est relu en base plutôt que pris dans l'événement, si bien qu'un
+   * événement rejoué en retard (relance du worker) ne réinstalle pas un état périmé.
+   */
   readonly handle = async (e: DomainEvent) => {
     switch (e.type) {
       case 'supply.created':
       case 'supply.updated':
       case 'stock.moved': {
-        const specs = supplyReminders(e.supply);
-        await this.sync(e.profileId, 'supply', e.supply.id, 'restock', specs.restock);
-        await this.sync(e.profileId, 'supply', e.supply.id, 'expiry', specs.expiry);
+        const supply = await this.db.supplyItem.findUnique({ where: { id: e.supply.id } });
+        if (!supply) return this.removeSource(e.profileId, 'supply', e.supply.id);
+        const specs = supplyReminders(supply);
+        await this.sync(e.profileId, 'supply', supply.id, 'restock', specs.restock);
+        await this.sync(e.profileId, 'supply', supply.id, 'expiry', specs.expiry);
         return;
       }
       case 'supply.deleted':
         return this.removeSource(e.profileId, 'supply', e.supplyItemId);
       case 'document.uploaded':
-      case 'document.updated':
-        if (!e.document.uploadedAt) return;
-        return this.sync(
-          e.profileId,
-          'document',
-          e.document.id,
-          'expiry',
-          documentReminder(e.document),
-        );
+      case 'document.updated': {
+        const doc = await this.db.vaultDocument.findUnique({ where: { id: e.document.id } });
+        if (!doc || doc.processingStatus === 'REJECTED') {
+          return this.removeSource(e.profileId, 'document', e.document.id);
+        }
+        if (!doc.uploadedAt) return;
+        return this.sync(e.profileId, 'document', doc.id, 'expiry', documentReminder(doc));
+      }
       case 'document.deleted':
+      case 'document.rejected':
         return this.removeSource(e.profileId, 'document', e.documentId);
       case 'trip.created':
       case 'trip.updated': {
-        const specs = tripReminders(e.trip);
-        await this.sync(e.profileId, 'trip', e.trip.id, 'bag', specs.bag);
+        const trip = await this.db.trip.findUnique({ where: { id: e.trip.id } });
+        if (!trip) return this.removeSource(e.profileId, 'trip', e.trip.id);
+        const specs = tripReminders(trip);
+        await this.sync(e.profileId, 'trip', trip.id, 'bag', specs.bag);
         // Le réapprovisionnement n'est décidé que par la préparation (plan calculé).
-        if (!specs.restock) await this.sync(e.profileId, 'trip', e.trip.id, 'restock', null);
+        if (!specs.restock) await this.sync(e.profileId, 'trip', trip.id, 'restock', null);
         return;
       }
       case 'trip.prepared': {
-        const specs = tripReminders({ ...e.trip, shortfall: e.shortfall });
+        const trip = await this.db.trip.findUnique({ where: { id: e.trip.id } });
+        if (!trip) return this.removeSource(e.profileId, 'trip', e.trip.id);
+        const specs = tripReminders({ ...trip, shortfall: e.shortfall });
         await this.sync(e.profileId, 'trip', e.trip.id, 'bag', specs.bag);
         await this.sync(e.profileId, 'trip', e.trip.id, 'restock', specs.restock);
         return;

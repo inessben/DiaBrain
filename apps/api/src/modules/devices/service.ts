@@ -13,7 +13,7 @@ import type { AuditService } from '../../services/audit.js';
 import type { EventBus } from '../../services/events.js';
 import { VISIBLE, presentItem, toFact } from '../catalog/service.js';
 
-const present = (d: ProfileDevice) => mapEnums(d, ['kind']);
+export const presentDevice = (d: ProfileDevice) => mapEnums(d, ['kind']);
 const label = (d: Pick<ProfileDevice, 'brand' | 'model'>) =>
   d.model.toLowerCase().startsWith(d.brand.toLowerCase()) ? d.model : `${d.brand} ${d.model}`;
 
@@ -36,7 +36,7 @@ export class DeviceService {
       where: { profileId },
       orderBy: [{ endedAt: { sort: 'asc', nulls: 'first' } }, { createdAt: 'asc' }],
     });
-    return devices.map(present);
+    return devices.map(presentDevice);
   }
 
   async create(userId: string, profileId: string, input: ProfileDeviceInput) {
@@ -86,7 +86,7 @@ export class DeviceService {
       label: label(device),
       custom: device.custom,
     });
-    return present(device);
+    return presentDevice(device);
   }
 
   /** Un appareil du catalogue garde son identité ; seul un équipement personnalisé la change. */
@@ -125,7 +125,7 @@ export class DeviceService {
       entity: 'ProfileDevice',
       entityId: id,
     });
-    return present(device);
+    return presentDevice(device);
   }
 
   async delete(userId: string, profileId: string, id: string) {

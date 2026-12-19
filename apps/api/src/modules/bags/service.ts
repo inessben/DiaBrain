@@ -1,22 +1,17 @@
-import {
-  PLAN_LIMITS,
-  readyCheck,
-  refillFromStock,
-  type BagInput,
-  type BagItemInput,
-} from '@diabrain/core';
+import { readyCheck, refillFromStock, type BagInput, type BagItemInput } from '@diabrain/core';
 import type { Bag, BagActivity, BagItem, Prisma, PrismaClient, SupplyItem } from '@prisma/client';
 import { mapEnums, toDb } from '../../lib/enums.js';
-import { notFound, planRequired } from '../../lib/errors.js';
+import { notFound } from '../../lib/errors.js';
 import type { AccessService } from '../../services/access.js';
 import type { AuditService } from '../../services/audit.js';
 import type { DomainEvent, EventBus } from '../../services/events.js';
+import type { QuotaService } from '../../services/quota.js';
 import { moveStock } from '../../services/stock-ledger.js';
 
 type BagWithItems = Bag & {
   items: (BagItem & { supplyItem: Pick<SupplyItem, 'id' | 'quantity'> | null })[];
 };
-const withItems = {
+export const withItems = {
   items: {
     orderBy: { label: 'asc' },
     include: { supplyItem: { select: { id: true, quantity: true } } },
@@ -55,6 +50,7 @@ export class BagService {
     private readonly access: AccessService,
     private readonly audit: AuditService,
     private readonly events: EventBus,
+    private readonly quotas: QuotaService,
   ) {}
 
   async list(userId: string, profileId: string) {
@@ -73,11 +69,8 @@ export class BagService {
   }
 
   async create(userId: string, profileId: string, input: BagInput) {
-    const { plan } = await this.access.profile(userId, profileId, 'smart-bags', 'write');
-    const count = await this.db.bag.count({ where: { profileId } });
-    if (count >= PLAN_LIMITS[plan].maxBags) {
-      throw planRequired(`L'offre gratuite est limitée à ${PLAN_LIMITS[plan].maxBags} sacs.`);
-    }
+    const { plan, ownerId } = await this.access.profile(userId, profileId, 'smart-bags', 'write');
+    await this.quotas.assert(plan, 'maxBags', { ownerId, profileId });
     await this.assertSupplies(profileId, input.items);
     const bag = await this.db.bag.create({
       data: {

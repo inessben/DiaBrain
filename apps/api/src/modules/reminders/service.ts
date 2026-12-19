@@ -1,9 +1,10 @@
-import { PLAN_LIMITS, nextOccurrence, nextOccurrences, type ReminderInput } from '@diabrain/core';
+import { nextOccurrence, nextOccurrences, type ReminderInput } from '@diabrain/core';
 import type { PrismaClient, Reminder, ReminderKind } from '@prisma/client';
 import { mapEnums, toDb } from '../../lib/enums.js';
-import { badRequest, notFound, planRequired } from '../../lib/errors.js';
+import { badRequest, notFound } from '../../lib/errors.js';
 import type { AccessService } from '../../services/access.js';
 import type { AuditService } from '../../services/audit.js';
+import type { QuotaService } from '../../services/quota.js';
 
 const DAY_MS = 24 * 60 * 60 * 1000;
 
@@ -61,6 +62,7 @@ export class ReminderService {
     private readonly db: PrismaClient,
     private readonly access: AccessService,
     private readonly audit: AuditService,
+    private readonly quotas: QuotaService,
   ) {}
 
   async list(userId: string, profileId: string) {
@@ -88,8 +90,8 @@ export class ReminderService {
   }
 
   async create(userId: string, profileId: string, input: ReminderInput) {
-    const { plan } = await this.access.profile(userId, profileId, 'reminders', 'write');
-    if (input.active) await this.assertActiveQuota(profileId, plan);
+    const { plan, ownerId } = await this.access.profile(userId, profileId, 'reminders', 'write');
+    if (input.active) await this.quotas.assert(plan, 'maxActiveReminders', { ownerId, profileId });
     const reminder = await this.db.reminder.create({
       data: { ...input, kind: toDb<ReminderKind>(input.kind), profileId },
     });
@@ -104,7 +106,7 @@ export class ReminderService {
   }
 
   async update(userId: string, profileId: string, id: string, input: Partial<ReminderInput>) {
-    const { plan } = await this.access.profile(userId, profileId, 'reminders', 'write');
+    const { plan, ownerId } = await this.access.profile(userId, profileId, 'reminders', 'write');
     const current = await this.find(profileId, id);
     if (current.sourceType && input.kind && toDb(input.kind) !== current.kind) {
       throw badRequest(
@@ -113,7 +115,7 @@ export class ReminderService {
       );
     }
     if (!current.sourceType && input.active && !current.active) {
-      await this.assertActiveQuota(profileId, plan);
+      await this.quotas.assert(plan, 'maxActiveReminders', { ownerId, profileId });
     }
     const reminder = await this.db.reminder.update({ where: { id }, data: toData(input) });
     await this.audit.record({
@@ -143,14 +145,5 @@ export class ReminderService {
     const reminder = await this.db.reminder.findFirst({ where: { id, profileId } });
     if (!reminder) throw notFound();
     return reminder;
-  }
-
-  /** Seuls les rappels manuels comptent : les rappels automatiques ne coûtent rien. */
-  private async assertActiveQuota(profileId: string, plan: keyof typeof PLAN_LIMITS) {
-    const max = PLAN_LIMITS[plan].maxActiveReminders;
-    const active = await this.db.reminder.count({
-      where: { profileId, active: true, sourceType: null },
-    });
-    if (active >= max) throw planRequired(`L'offre gratuite est limitée à ${max} rappels actifs.`);
   }
 }

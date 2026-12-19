@@ -34,21 +34,28 @@ Ready Check, DiaTravel).
 ```
 src/
   server.ts            Démarrage, arrêt propre (SIGTERM)
+  worker.ts            Tâches de fond (processus séparé, plusieurs exemplaires possibles)
   app.ts               Composition : plugins de sécurité, services, routes /v1
+  integrations.ts      Services externes : stockage S3, e-mail, antivirus, push, chiffrement
+  jobs.ts              Tâches périodiques : outbox, documents, rappels, push, e-mails, entretien
   config/env.ts        Configuration validée (zod) ; règles plus strictes en production
-  plugins/             auth (JWT), errors (format d'erreur unique)
+  plugins/             auth (JWT), errors (format d'erreur unique), idempotency (rejeu sûr)
   services/
     container.ts       Injection des dépendances (db, stockage, env) dans les services
     access.ts          Contrôle d'accès central aux profils (titulaire, DiaCircle, offre)
     audit.ts           Journal d'audit (HDS)
-    events.ts          Bus d'événements métier (interconnexion des modules)
+    events.ts          Bus d'événements métier avec outbox (interconnexion fiable des modules)
+    document-processing.ts  Vérification des fichiers DiaVault (type réel, antivirus, empreinte)
+    notification-*.ts  Abonné « notifications » et envoi push (relances, désactivation)
+    reminder-notifier.ts    Rappels dus → notifications (rattrapage sans doublon)
+    mail-queue.ts      Envoi fiable des e-mails (file chiffrée, relances)
     timeline.ts        Projection des événements dans la Timeline
     auto-reminders.ts  Rappels automatiques (stocks, DiaVault, DiaTravel)
     stock-ledger.ts    Registre des stocks : seule écriture des quantités, historisée
   modules/<module>/
     routes.ts          HTTP : validation des entrées (schémas de core), codes de statut
     service.ts         Règles métier, accès, quotas, persistance
-  lib/                 crypto, erreurs, conversion d'énumérations, stockage objet
+  lib/                 crypto, SecretBox, erreurs, énumérations, stockage objet, push, antivirus
   test/                Outils de test (app de test, création de comptes)
 ```
 
@@ -58,23 +65,28 @@ réutiliser, par exemple dans un futur worker de notifications.
 
 ### Correspondance fonctionnalités → code
 
-| Fonctionnalité          | Domaine (`packages/core`)                     | API (`modules/`)                    | Données (`prisma`)                    |
-| ----------------------- | --------------------------------------------- | ----------------------------------- | ------------------------------------- |
-| Comptes, sessions       | `schemas/auth.ts`                             | `auth`, `account`                   | `User`, `Session`                     |
-| Mon Brain               | `brain.ts` (`brainActions`), `profile.ts`     | `brain` (`/brain`), `profiles`      | `Profile` + agrégation                |
-| Brain Scan              | `scan.ts` (`analyzeDocumentText`)             | `scan`                              | `VaultDocument.scanStatus/scanResult` |
-| DiaVault                | `schemas/vault.ts`                            | `vault`                             | `VaultDocument` + stockage S3         |
-| Smart Bags              | `schemas/bags.ts`, `bags.ts`                  | `bags`                              | `Bag`, `BagItem`                      |
-| Ready Check & Bag Reset | `bags.ts` (`readyCheck`, `refillFromStock`)   | `bags` (`/ready-check`, `/refill`…) | `Bag.lastCheckAt/lastResetAt`         |
-| Gestion des stocks      | `schemas/stock.ts`, `stock.ts`                | `supplies`, `stock-ledger`          | `SupplyItem`, `StockMovement`         |
-| Rappels                 | `recurrence.ts` (RRULE), `automation.ts`      | `reminders`, `auto-reminders`       | `Reminder` (+ `sourceType/sourceId`)  |
-| DiaTravel               | `travel.ts` (`travelPlan`), `schemas/travel`  | `trips` (`/plan`, `/prepare`)       | `Trip` (+ `bagId`, `spareUnits`)      |
-| Timeline                | —                                             | `timeline`, `TimelineProjector`     | `TimelineEvent` (+ `actorId`)         |
-| DiaCircle               | `schemas/circle.ts`                           | `circle`, `AccessService.scope`     | `CircleMember`                        |
-| Mode parent             | `brain.ts`, `profileSchema.isManagedChild`    | `brain` (`/parent/overview`)        | `Profile` (plusieurs par `User`)      |
-| Carte d'urgence         | `emergencyCardSchema`, `emergencyShareSchema` | `profiles`, `emergency`             | `EmergencyCard`, `EmergencyShare`     |
-| Catalogue matériel      | `catalog.ts`, `regions.ts`                    | `catalog` (public), `devices`       | `CatalogItem`, `CatalogSource`…       |
-| Traçabilité             | —                                             | `AuditService`                      | `AuditLog`                            |
+| Fonctionnalité          | Domaine (`packages/core`)                      | API (`modules/`)                    | Données (`prisma`)                     |
+| ----------------------- | ---------------------------------------------- | ----------------------------------- | -------------------------------------- |
+| Comptes, sessions       | `schemas/auth.ts`, `schemas/account.ts`        | `auth`, `account`                   | `User`, `Session`, `AuthToken`         |
+| Bénéficiaires           | `permissions.ts` (`BENEFICIARY_KINDS`)         | `profiles`, `beneficiaries`         | `Profile.kind`, `ProfileTransfer`      |
+| Relations entre comptes | `schemas/account.ts` (`RELATION_KINDS`)        | `relations`                         | `AccountRelation`                      |
+| Permissions             | `permissions.ts` (`ownerLevel`, `memberLevel`) | `AccessService`                     | `CircleMember.writeFeatures/expiresAt` |
+| Offres, quotas          | `plans.ts` (`PLAN_LIMITS`, `quotaStatus`)      | `QuotaService`, `billing`           | `UsageCounter`                         |
+| Abonnements             | `subscription.ts` (`entitlementFrom`)          | `billing` (`SubscriptionService`)   | `Subscription`, `BillingEvent`         |
+| Mon Brain               | `brain.ts` (`brainActions`), `profile.ts`      | `brain` (`/brain`), `profiles`      | `Profile` + agrégation                 |
+| Brain Scan              | `scan.ts` (`analyzeDocumentText`)              | `scan`                              | `VaultDocument.scanStatus/scanResult`  |
+| DiaVault                | `schemas/vault.ts`                             | `vault`                             | `VaultDocument` + stockage S3          |
+| Smart Bags              | `schemas/bags.ts`, `bags.ts`                   | `bags`                              | `Bag`, `BagItem`                       |
+| Ready Check & Bag Reset | `bags.ts` (`readyCheck`, `refillFromStock`)    | `bags` (`/ready-check`, `/refill`…) | `Bag.lastCheckAt/lastResetAt`          |
+| Gestion des stocks      | `schemas/stock.ts`, `stock.ts`                 | `supplies`, `stock-ledger`          | `SupplyItem`, `StockMovement`          |
+| Rappels                 | `recurrence.ts` (RRULE), `automation.ts`       | `reminders`, `auto-reminders`       | `Reminder` (+ `sourceType/sourceId`)   |
+| DiaTravel               | `travel.ts` (`travelPlan`), `schemas/travel`   | `trips` (`/plan`, `/prepare`)       | `Trip` (+ `bagId`, `spareUnits`)       |
+| Timeline                | —                                              | `timeline`, `TimelineProjector`     | `TimelineEvent` (+ `actorId`)          |
+| DiaCircle               | `schemas/circle.ts`                            | `circle`, `AccessService.scope`     | `CircleMember`                         |
+| Mode parent             | `brain.ts`, `profileSchema.isManagedChild`     | `brain` (`/parent/overview`)        | `Profile` (plusieurs par `User`)       |
+| Carte d'urgence         | `emergencyCardSchema`, `emergencyShareSchema`  | `profiles`, `emergency`             | `EmergencyCard`, `EmergencyShare`      |
+| Catalogue matériel      | `catalog.ts`, `regions.ts`                     | `catalog` (public), `devices`       | `CatalogItem`, `CatalogSource`…        |
+| Traçabilité             | —                                              | `AuditService`                      | `AuditLog`                             |
 
 ### Interconnexion : événements métier
 
@@ -90,6 +102,7 @@ un service publie un événement (`services/events.ts`) ; deux abonnés réagiss
 | `trip.created/updated`                      | oui²     | Ready Check la veille du départ                         |
 | `trip.prepared`                             | oui      | + réapprovisionnement J-7 si le plan signale un manque  |
 | `trip.deleted`                              | oui      | suppression des rappels du voyage                       |
+| `document.rejected`                         | oui      | suppression des rappels du document (+ notification)    |
 | `bag.checked/reset/refilled`, `scan.*`      | oui      | —                                                       |
 | `emergency-card.*`, `circle.*`, `profile.*` | oui      | —                                                       |
 
@@ -103,6 +116,94 @@ comptent pas dans le quota de rappels de l'offre gratuite.
 
 Les quantités ne changent que par `moveStock` (stocks, sacs, Brain Scan) : jamais de stock
 négatif, même en concurrence, et chaque variation est historisée (`StockMovement`).
+
+### Fiabilité des échanges entre modules
+
+| Mécanisme                   | Garantie                                                                                                                                                                                                                     |
+| --------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Outbox (`OutboxEvent`)      | Chaque événement est enregistré avant d'être distribué, dans la transaction de l'écriture quand le service en a une (`events.record(tx)` : DiaVault, Brain Scan). Rien n'est perdu si le processus s'arrête.                 |
+| Abonnés isolés              | Un abonné en échec ne fait échouer ni la requête ni les autres abonnés : il reste dans `pending` et le worker le relance (délai exponentiel `retryDelayMs`, 10 tentatives, puis `deadAt` pour la supervision).               |
+| Abonnés idempotents         | Timeline : une entrée par événement (`sourceEventId` unique). Rappels automatiques : relecture de l'objet courant (convergent même si un vieil événement est rejoué). Notifications : clé de déduplication.                  |
+| Réservation entre workers   | `FOR UPDATE SKIP LOCKED` + bail (`nextAttemptAt`) sur l'outbox, les documents, les envois push et les e-mails : plusieurs workers ne traitent jamais la même ligne.                                                          |
+| Écritures rejouables        | En-tête `Idempotency-Key` (file hors ligne des clients) : même clé + même requête → même réponse (`idempotent-replayed: true`) ; autre requête → 422 ; requête en cours → 409 ; réponse 5xx non mémorisée. 24 h, par compte. |
+| Règles de relance partagées | `core/reliability.ts` (`retryDelayMs`, `isRetryableStatus`) : clients et worker relancent de la même façon.                                                                                                                  |
+| Intégrations externes       | E-mails : tentative immédiate puis file chiffrée (`MailQueue`). Push : un envoi par appareil, relancé, abandonné après 24 h. Antivirus ou stockage indisponible : le document reste en attente, jamais accepté par défaut.   |
+
+Les noms d'abonnés (`timeline`, `auto-reminders`, `notifications`) sont enregistrés avec les
+événements en attente : ne pas les renommer sans migrer `OutboxEvent.pending`.
+
+### Stockage sécurisé et traitement des documents
+
+**Fichiers.** Envoi direct au stockage S3 par URL signée (l'API ne voit jamais le fichier au
+passage), chiffrement côté serveur (SSE obligatoire en production), clés opaques. Après
+`…/complete`, le worker relit le fichier et le **vérifie** (`DocumentProcessor`) :
+
+1. présence et taille exacte ;
+2. type réel par signature (`core/files.ts`, `detectFileType`), identique au type déclaré ;
+3. PDF sans contenu actif (JavaScript, lancement, pièces jointes, formulaires) ;
+4. antivirus ClamAV (`clamd`, flux INSTREAM, rien n'est écrit sur disque ; obligatoire en production) ;
+5. empreinte SHA-256 (intégrité, doublon dans le profil : `processing.duplicateOfId`).
+
+`processing.status` : `pending` → `ready` ou `rejected` (motif : `unknown-type`,
+`type-mismatch`, `active-content`, `malware`, `size-mismatch`, `missing`). Un fichier refusé
+est supprimé du stockage, libère le quota, ne peut être ni téléchargé ni analysé (Brain Scan),
+retire ses rappels et prévient le titulaire. Une panne (stockage, antivirus) n'est jamais un
+refus : relance avec délai croissant, 8 tentatives. Les envois jamais finalisés sont
+supprimés après `UPLOAD_ABANDON_HOURS`.
+
+**Secrets en base.** `SecretBox` (AES-256-GCM, contexte lié, trousseau versionné
+`DATA_ENCRYPTION_KEYS` : la première clé chiffre, toutes déchiffrent, `reseal` pour la
+rotation) chiffre les jetons push et les e-mails en attente (qui peuvent contenir un lien de
+connexion). Seule une empreinte SHA-256 sert à l'unicité.
+
+### Synchronisation des appareils
+
+Des déclencheurs PostgreSQL alimentent `SyncChange` pour chaque écriture sur les entités
+synchronisées (`core/schemas/sync.ts`, `SYNC_ENTITIES` : profil, stocks, sacs, rappels,
+voyages, documents, matériel, carte d'urgence), y compris les cascades et les écritures
+automatiques : aucun service ne peut l'oublier.
+
+`GET /v1/sync/changes` : sans curseur, instantané de tous les profils lisibles ; avec
+curseur, modifications depuis (état courant ou suppression, une entrée par objet),
+paginées (`hasMore`). Le curseur suit l'ordre `(txid, seq)` et ne sert que les transactions
+terminées (`txid < pg_snapshot_xmin`) : une transaction longue ne peut pas valider derrière
+le curseur d'un appareil (défaut classique d'un compteur ou de `updatedAt`). Chaque réponse
+contient `scope` (profils et fonctionnalités lisibles) : le client retire ce qui en sort et
+demande `GET /v1/sync/profiles/:id/snapshot` pour ce qui y entre (nouveau partage). Un
+curseur illisible ou plus ancien que `SYNC_RETENTION_DAYS` donne **410 `SYNC_RESET`** :
+l'appareil repart d'un instantané. Les écritures hors ligne repartent avec leur
+`Idempotency-Key`.
+
+### Notifications
+
+| Source                                    | Notification                               | Catégorie   |
+| ----------------------------------------- | ------------------------------------------ | ----------- |
+| Rappel dû (worker, chaque minute)         | titulaire + proches qui lisent `reminders` | `reminders` |
+| `document.rejected`                       | titulaire + proches qui lisent `dia-vault` | `documents` |
+| `circle.invited` (invité ayant un compte) | invité (adresse vérifiée)                  | `sharing`   |
+| `circle.accepted`, `circle.left`          | titulaire                                  | `sharing`   |
+
+Boîte de réception (`/v1/notifications`) avec le détail ; préférences par catégorie (une
+catégorie coupée garde la notification dans la boîte, sans push). **Aucune donnée de santé
+chez un fournisseur push** : Expo (iOS, Android) reçoit un texte générique (`PUSH_TEXT`) et
+des identifiants ; Web Push (VAPID) n'envoie **aucun contenu**, le service worker lit les
+notifications non lues sur l'API. Les points d'envoi Web Push sont limités aux services des
+navigateurs (pas de requête vers une adresse arbitraire). Un jeton refusé (`DeviceNotRegistered`, 410) désactive l'appareil. Les rappels manqués pendant une panne sont rattrapés
+(`REMINDER_CATCHUP_MINUTES`) sans doublon.
+
+### Worker et tâches de fond
+
+`pnpm --filter @diabrain/api worker` (production : `node dist/worker.js`, même image que
+l'API) ; en développement, `WORKER_IN_API=true` les exécute dans l'API.
+
+| Tâche         | Fréquence | Rôle                                                                             |
+| ------------- | --------- | -------------------------------------------------------------------------------- |
+| `outbox`      | 15 s      | Relance des abonnés en échec                                                     |
+| `documents`   | 10 s      | Vérification des fichiers DiaVault                                               |
+| `reminders`   | 1 min     | Rappels dus → notifications                                                      |
+| `push`        | 10 s      | Envoi push et relances                                                           |
+| `mail`        | 30 s      | Renvoi des e-mails en file (transport `brevo`)                                   |
+| `maintenance` | 1 h       | Envois abandonnés, rétention (sync, outbox, idempotence, notifications, e-mails) |
 
 ### Catalogue matériel
 
@@ -165,6 +266,78 @@ chaque paire du matériel en cours ; un équipement personnalisé ou non listé 
 7. **Urgence** : lien public révocable de la carte (QR code) `GET /v1/emergency/:token`,
    sans compte, jeton haché, consultation auditée (`read-public`) et datée.
 
+### Comptes, bénéficiaires et partage
+
+**Compte et profil personnel.** Le compte (`User`) authentifie et porte le profil personnel du
+titulaire (prénom, nom, langue, fuseau horaire : `PATCH /v1/me`), son offre et ses abonnements.
+L'inscription exige le consentement explicite au traitement de données de santé
+(`acceptTerms`, version `TERMS_VERSION` enregistrée). Un lien envoyé par e-mail confirme
+l'adresse ; il faut une adresse vérifiée pour accepter ce qui lui est adressé (partage,
+relation, transfert) et pour l'essai DiaBrain+, sinon créer un compte avec l'e-mail d'autrui
+suffirait à intercepter ses invitations.
+
+**Bénéficiaires.** Un `Profile` est un bénéficiaire : la personne vivant avec un DT1.
+`kind` : `self` (soi-même, un seul par compte), `child` (Mode parent), `relative` (proche aidé).
+`isManagedChild` est conservé et toujours égal à `kind = child`. `GET /v1/beneficiaries`
+liste les bénéficiaires du compte et ceux qui lui sont partagés, avec les droits effectifs.
+
+**Relations entre comptes.** Lien de confiance (co-parent, conjoint, famille, aidant)
+proposé par e-mail et accepté par l'autre compte. Il ne donne accès à aucune donnée ; il
+permet de partager sans ressaisir d'adresse, avec acceptation immédiate, et y mettre fin
+révoque tous les partages entre les deux comptes, dans les deux sens.
+
+**Transfert.** Un bénéficiaire peut changer de titulaire (enfant devenu majeur, co-parent) :
+le destinataire accepte (14 jours) et choisit ce que devient le bénéficiaire pour lui ;
+toutes les données suivent ; l'ancien titulaire garde, s'il l'a choisi, un accès tuteur.
+
+**Permissions.** Niveaux `none < read < write < manage`, calculés dans `core/permissions.ts`
+et appliqués par `AccessService` (modes `read`, `write`, `manage`, `owner`) :
+
+| Qui                         | Niveau sur une fonctionnalité                                                        |
+| --------------------------- | ------------------------------------------------------------------------------------ |
+| Titulaire                   | `manage` si son offre l'inclut, sinon `read` (une baisse d'offre ne cache rien)      |
+| Titulaire, enfant ou proche | `read` sans Mode parent, sauf la carte d'urgence (toujours modifiable)               |
+| viewer                      | `read` sur `sharedFeatures`                                                          |
+| helper                      | `write` sur `writeFeatures`, `read` sur le reste du partage                          |
+| guardian                    | `manage` sur `writeFeatures` (informations du profil, liens de la carte d'urgence)   |
+| Tout proche                 | `none` si le partage est échu (`expiresAt`), révoqué, ou si le titulaire est en Free |
+
+Supprimer, transférer et gérer les partages restent réservés au titulaire. DiaCircle et le
+Mode parent ne se partagent pas ; une fonctionnalité partagée entraîne ses dépendances en
+lecture (`ready-check` → `smart-bags`, `brain-scan` → `dia-vault`). Le titulaire consulte
+le journal des accès de ses proches (`…/circle/activity`).
+
+### Offres, quotas et abonnements
+
+| Limite (`PLAN_LIMITS`)       | Free   | DiaBrain+ | Portée       |
+| ---------------------------- | ------ | --------- | ------------ |
+| Bénéficiaires                | 1      | 10        | compte       |
+| Sacs                         | 2      | illimité  | bénéficiaire |
+| Espace DiaVault              | 100 Mo | 5 000 Mo  | compte       |
+| Rappels manuels actifs       | 5      | illimité  | bénéficiaire |
+| Proches DiaCircle            | 0      | 10        | bénéficiaire |
+| Analyses Brain Scan par mois | 0      | 100       | compte       |
+
+Les quotas sont contrôlés par `QuotaService` (402 `QUOTA_EXCEEDED` avec `details` : quota,
+limite, usage, `upgradeAvailable`) et exposés par `GET /v1/me/usage`. Les rappels
+automatiques et les liens de carte d'urgence ne sont jamais limités : la sécurité ne
+dépend pas de l'abonnement.
+
+**Abonnements.** Le paiement est délégué (App Store, Google Play, Stripe) ; DiaBrain ne voit
+aucun moyen de paiement. Un adaptateur par fournisseur traduit ses notifications dans
+`billingEventSchema` (état complet) et l'envoie signé à `POST /v1/billing/events`
+(HMAC-SHA256 de `t.corps`, en-tête `x-diabrain-signature: t=…,v1=…`, 5 min de tolérance).
+Idempotent (`BillingEvent`) et insensible à l'ordre (`lastEventAt`). L'essai (14 j, une fois)
+et les abonnements offerts sont gérés par DiaBrain (fournisseur `diabrain`).
+
+`User.plan`/`planExpiresAt` est un cache recalculé à chaque changement (`entitlementFrom`) :
+actif, essai et résilié ouvrent DiaBrain+ jusqu'à la fin de période ; un échec de paiement
+ajoute `BILLING_GRACE_DAYS`. Les droits s'arrêtent à `planExpiresAt` sans tâche planifiée.
+
+**Retour à l'offre gratuite** : rien n'est supprimé ni caché. Les fonctionnalités DiaBrain+
+passent en lecture seule, les enfants et proches aidés aussi (sauf la carte d'urgence), les
+partages DiaCircle sont suspendus, les quotas dépassés n'empêchent que les créations.
+
 ### Routes
 
 Toutes les routes métier sont versionnées sous `/v1`. Les données d'un profil sont imbriquées
@@ -179,8 +352,20 @@ sous `/v1/profiles/:profileId/...`.
 | PUT     | `/v1/me/region`                                               | connecté                     |
 | CRUD    | `/v1/profiles/:id/devices`, `GET …/devices/compatibility`     | titulaire ou proche autorisé |
 | POST    | `/v1/auth/register`, `/login`, `/refresh`, `/logout`          | public, limite renforcée     |
-| POST    | `/v1/auth/logout-all`                                         | connecté                     |
+| POST    | `/v1/auth/logout-all`, `/password/change`                     | connecté                     |
+| GET/DEL | `/v1/auth/sessions[/:id]` (appareils connectés)               | connecté                     |
+| POST    | `/v1/auth/verify-email[/request]`, `/password/forgot\|reset`  | public (lien e-mail)         |
 | GET/DEL | `/v1/me`, `GET /v1/me/export`                                 | connecté (RGPD)              |
+| PATCH   | `/v1/me` (profil personnel)                                   | connecté                     |
+| GET     | `/v1/me/subscription`, `/v1/me/usage`                         | connecté                     |
+| POST    | `/v1/me/subscription/trial`, `/cancel`, `/resume`             | connecté                     |
+| POST    | `/v1/billing/events`                                          | adaptateur de paiement signé |
+| GET     | `/v1/sharing/options`                                         | public                       |
+| GET     | `/v1/beneficiaries`, `/v1/profiles/:id/permissions`           | connecté                     |
+| POST    | `/v1/profiles/:id/transfer`                                   | titulaire                    |
+| GET/POS | `/v1/transfers`, `…/:id/accept`, `…/:id/decline`, DEL `…/:id` | destinataire, émetteur       |
+| CRUD    | `/v1/relations`, `…/:id/accept`, `…/:id/decline`              | les deux comptes             |
+| GET     | `/v1/sharing`, `/v1/profiles/:id/circle/activity`             | connecté, titulaire          |
 | CRUD    | `/v1/profiles[/:profileId]`                                   | titulaire                    |
 | GET/PUT | `/v1/profiles/:id/emergency-card`                             | titulaire ou proche autorisé |
 | CRUD    | `/v1/profiles/:id/emergency-card/shares`                      | titulaire                    |
@@ -197,13 +382,21 @@ sous `/v1/profiles/:profileId/...`.
 | GET/POS | `/v1/profiles/:id/vault/documents/:docId/scan`, `/scan/apply` | DiaBrain+, proche autorisé   |
 | CRUD    | `/v1/profiles/:id/vault/documents` + `/complete`, `/download` | titulaire ou proche autorisé |
 | GET     | `/v1/profiles/:id/timeline?before=&limit=&feature=`           | titulaire ou proche autorisé |
+| GET     | `/v1/sync/changes?cursor=&limit=`                             | connecté (profils lisibles)  |
+| GET     | `/v1/sync/profiles/:id/snapshot`                              | titulaire ou proche          |
+| GET     | `/v1/notifications?unread=&before=&limit=`                    | connecté                     |
+| POST    | `/v1/notifications/:id/read`, `/v1/notifications/read-all`    | connecté                     |
+| GET/PUT | `/v1/me/notifications/preferences`                            | connecté                     |
+| CRUD    | `/v1/me/push-devices`, GET `…/web-config` (clé VAPID)         | connecté                     |
 | CRUD    | `/v1/profiles/:id/circle`                                     | titulaire                    |
 | GET     | `/v1/circle/invitations`, `POST .../:id/accept`               | invité                       |
 | DELETE  | `/v1/circle/memberships/:id`                                  | proche (quitter un partage)  |
 
 Erreurs : `{ "error": { "code", "message", "issues"? } }`. Codes HTTP : 400 validation,
-401 non authentifié, 402 offre insuffisante, 403 partage en lecture seule, 404 introuvable
-**ou non autorisé**, 409 conflit, 429 trop de requêtes.
+401 non authentifié, 402 offre insuffisante (`PLAN_REQUIRED`) ou quota atteint
+(`QUOTA_EXCEEDED`, avec `details`), 403 partage en lecture seule ou adresse non vérifiée, 404 introuvable
+**ou non autorisé**, 409 conflit, 410 synchronisation à reprendre (`SYNC_RESET`), 422 clé
+d'idempotence réutilisée, 429 trop de requêtes.
 
 Énumérations : l'API expose le format kebab-case de `core` (`pump-consumable`) et la base
 stocke le format Prisma (`PUMP_CONSUMABLE`). La conversion se fait dans les services
@@ -216,9 +409,12 @@ stocke le format Prisma (`PUMP_CONSUMABLE`). La conversion se fait dans les serv
 | Mots de passe    | scrypt (N=2¹⁷, sel aléatoire), 12 caractères minimum, comparaison à temps constant, même réponse que l'e-mail existe ou non.                                                                                              |
 | Sessions         | Jeton d'accès JWT HS256 de 15 min. Jeton de rafraîchissement aléatoire de 30 j, stocké haché (SHA-256), à usage unique. Sa réutilisation révoque la famille de sessions.                                                  |
 | Contrôle d'accès | Un seul point d'entrée (`AccessService.profile`) : titulaire, ou proche DiaCircle accepté, non révoqué, sur la fonctionnalité partagée, avec le bon rôle. 404 plutôt que 403 pour ne pas révéler l'existence d'un profil. |
-| Offres           | `minPlan` des fonctionnalités et `PLAN_LIMITS` appliqués côté serveur (402). L'offre du **titulaire** du profil fait foi.                                                                                                 |
+| Offres           | `minPlan` des fonctionnalités et `PLAN_LIMITS` appliqués côté serveur (402, `QuotaService`). L'offre effective du **titulaire** du profil fait foi.                                                                       |
 | Entrées          | Validation zod de chaque corps, paramètre et requête. Corps limité à 1 Mo. Mises à jour partielles sans injection de valeurs par défaut (`parsePatch`).                                                                   |
 | HTTP             | helmet (HSTS, nosniff, CSP…), CORS sur liste blanche, limite de débit globale et limite renforcée sur `/auth`.                                                                                                            |
+| Fichiers reçus   | Revérifiés par le worker : signature du type réel, contenu actif des PDF, antivirus ClamAV, empreinte SHA-256. Refusés : supprimés, inutilisables.                                                                        |
+| Secrets en base  | SecretBox AES-256-GCM (jetons push, e-mails en file), trousseau versionné avec rotation ; empreintes pour l'unicité.                                                                                                      |
+| Notifications    | Aucun contenu de santé chez les fournisseurs push (texte générique Expo, Web Push sans contenu) ; points d'envoi limités aux navigateurs.                                                                                 |
 | Fichiers         | Envoi et téléchargement par URL S3 signées de 5 min. Type et taille sont signés, puis la taille est revérifiée à la finalisation. Clés opaques, jamais exposées. Liste blanche de types MIME, 20 Mo max, quota par offre. |
 | Journaux         | En-têtes `authorization` et `cookie` masqués. Aucune donnée de santé journalisée. Messages d'erreur 500 génériques.                                                                                                       |
 | Audit            | `AuditLog` : qui, quoi, sur quel objet, quand, sans contenu. Tout accès d'un proche y est tracé.                                                                                                                          |
@@ -238,14 +434,17 @@ stocke le format Prisma (`PUMP_CONSUMABLE`). La conversion se fait dans les serv
 
 ## Prochaines étapes
 
-1. Envoi des e-mails transactionnels : vérification d'adresse, invitation DiaCircle,
-   réinitialisation du mot de passe.
-2. Synchronisation hors ligne : suppressions logiques (`deletedAt`) et route
-   `GET /changes?since=`. Les champs `updatedAt` sont déjà en place sur les modèles synchronisés.
-3. Worker de notifications des rappels (Web Push, Expo Notifications) branché sur
-   `reminderAgenda`, et nettoyage des envois DiaVault jamais finalisés. Rappels : les
-   récurrences sont calculées en UTC ; prévoir le fuseau horaire du profil.
-4. Brain Scan : OCR côté serveur pour les PDF sans couche texte (le flux actuel reçoit le
+1. Clients : file d'écritures hors ligne (Idempotency-Key, `retryDelayMs`), application de
+   `/v1/sync/changes`, service worker de la PWA qui lit `/v1/notifications` sur signal push.
+2. Rappels : récurrences calculées en UTC ; prendre en compte le fuseau horaire du profil
+   (`User.timezone`) dans `core/recurrence` puis dans `ReminderNotifier`.
+3. Push : exploiter les accusés différés d'Expo (receipts) ; supervision de l'outbox
+   (`events.health()` : événements en attente et abandonnés) et des files (alertes).
+4. Écritures concurrentes hors ligne : contrôle optimiste (`If-Match` sur `updatedAt`) pour
+   signaler un conflit plutôt que d'écraser.
+5. Brain Scan : OCR côté serveur pour les PDF sans couche texte (le flux actuel reçoit le
    texte reconnu sur l'appareil), puis reconnaissance enrichie du catalogue.
-5. Abonnement DiaBrain+ : paiement et webhooks qui mettent à jour `User.plan`.
-6. Clients web et mobile : client API typé sur ces routes. L'interface viendra ensuite.
+6. Adaptateurs de paiement (App Store Server Notifications v2, Google RTDN, Stripe) vers
+   `POST /v1/billing/events`, et prix affichés depuis les boutiques. Changement d'adresse
+   e-mail (avec revérification).
+7. Clients web et mobile : client API typé sur ces routes. L'interface viendra ensuite.

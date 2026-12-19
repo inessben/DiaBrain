@@ -20,19 +20,68 @@ enum Plan {
 
 /// Compte d'authentification. L'e-mail est stocké en minuscules.
 model User {
-  id           String         @id @default(cuid())
-  email        String         @unique
+  id                String            @id @default(cuid())
+  email             String            @unique
   /// Empreinte scrypt (jamais le mot de passe en clair).
-  passwordHash String
-  plan         Plan           @default(FREE)
+  passwordHash      String
+  /// Adresse prouvée (lien reçu par e-mail) : requise pour accepter un partage, une relation
+  /// ou un transfert adressé à cet e-mail, et pour l'essai DiaBrain+.
+  emailVerifiedAt   DateTime?
+  passwordChangedAt DateTime?
+  /// Consentement au traitement des données de santé et version des conditions acceptées.
+  termsAcceptedAt   DateTime?
+  termsVersion      String?
+  // Profil personnel du titulaire (pas de donnée de santé).
+  firstName         String?
+  lastName          String?
+  locale            String            @default("fr")
+  timezone          String            @default("Europe/Paris")
+  /// Offre en cache, recalculée à chaque changement d'abonnement (SubscriptionService).
+  plan              Plan              @default(FREE)
+  /// Fin des droits DiaBrain+ (essai, période, grâce) ; null : sans échéance.
+  planExpiresAt     DateTime?
+  /// Essai DiaBrain+ déjà utilisé (un seul par compte).
+  trialUsedAt       DateTime?
   /// Pays choisi (ISO 3166-1 alpha-2) : filtre le catalogue (disponibilités, compatibilités).
-  country      String?        @db.Char(2)
-  createdAt    DateTime       @default(now())
-  updatedAt    DateTime       @updatedAt
-  // Mon Brain : un compte peut gérer son profil et ceux de ses enfants (Mode parent).
-  profiles     Profile[]
-  circleShares CircleMember[] @relation("CircleMemberUser")
-  sessions     Session[]
+  country           String?           @db.Char(2)
+  createdAt         DateTime          @default(now())
+  updatedAt         DateTime          @updatedAt
+  // Bénéficiaires : soi-même, ses enfants (Mode parent) et des proches aidés.
+  profiles          Profile[]
+  circleShares      CircleMember[]    @relation("CircleMemberUser")
+  sessions          Session[]
+  authTokens        AuthToken[]
+  relationsSent     AccountRelation[] @relation("RelationRequester")
+  relationsReceived AccountRelation[] @relation("RelationAddressee")
+  transfersSent     ProfileTransfer[] @relation("TransferFrom")
+  transfersReceived ProfileTransfer[] @relation("TransferTo")
+  subscriptions     Subscription[]
+  usage             UsageCounter[]
+  /// Catégories de notifications coupées par l'utilisateur (voir core NOTIFICATION_CATEGORIES).
+  notificationMuted String[]          @default([])
+  pushDevices       PushDevice[]
+  notifications     Notification[]
+}
+
+enum AuthTokenPurpose {
+  VERIFY_EMAIL
+  RESET_PASSWORD
+}
+
+/// Jeton à usage unique envoyé par e-mail : seule son empreinte SHA-256 est stockée.
+model AuthToken {
+  id        String           @id @default(cuid())
+  userId    String
+  user      User             @relation(fields: [userId], references: [id], onDelete: Cascade)
+  purpose   AuthTokenPurpose
+  tokenHash String           @unique
+  /// Adresse visée : un jeton de vérification ne vaut que pour l'e-mail à qui il a été envoyé.
+  email     String
+  expiresAt DateTime
+  usedAt    DateTime?
+  createdAt DateTime         @default(now())
+
+  @@index([userId, purpose])
 }
 
 /// Session longue durée : seul le hachage SHA-256 du jeton de rafraîchissement est stocké.
@@ -47,6 +96,9 @@ model Session {
   revokedAt  DateTime?
   createdAt  DateTime  @default(now())
   lastUsedAt DateTime?
+  /// Appareil, pour la liste des sessions (« iPhone de Léa ») ; jamais d'adresse IP.
+  deviceName String?
+  userAgent  String?
 
   @@index([userId])
   @@index([familyId])
@@ -67,19 +119,28 @@ model AuditLog {
   @@index([actorId, createdAt])
 }
 
-/// Mon Brain : la personne vivant avec un DT1 (adulte ou enfant suivi en Mode parent).
+enum BeneficiaryKind {
+  SELF
+  CHILD
+  RELATIVE
+}
+
+/// Bénéficiaire (Mon Brain) : la personne vivant avec un DT1, soi-même, un enfant suivi en
+/// Mode parent ou un proche aidé. Le compte titulaire (owner) en est responsable.
 model Profile {
-  id              String           @id @default(cuid())
+  id              String            @id @default(cuid())
   ownerId         String
-  owner           User             @relation(fields: [ownerId], references: [id], onDelete: Cascade)
+  owner           User              @relation(fields: [ownerId], references: [id], onDelete: Cascade)
+  kind            BeneficiaryKind   @default(SELF)
   firstName       String
   lastName        String?
   birthDate       DateTime?
   diagnosisYear   Int?
-  isManagedChild  Boolean          @default(false)
+  /// Toujours égal à kind = CHILD (conservé pour les clients existants).
+  isManagedChild  Boolean           @default(false)
   notes           String?
-  createdAt       DateTime         @default(now())
-  updatedAt       DateTime         @updatedAt
+  createdAt       DateTime          @default(now())
+  updatedAt       DateTime          @updatedAt
   emergencyCard   EmergencyCard?
   supplies        SupplyItem[]
   bags            Bag[]
@@ -91,6 +152,7 @@ model Profile {
   stockMovements  StockMovement[]
   emergencyShares EmergencyShare[]
   devices         ProfileDevice[]
+  transfers       ProfileTransfer[]
 
   @@index([ownerId])
 }
@@ -319,20 +381,42 @@ model VaultDocument {
   createdAt  DateTime     @default(now())
   updatedAt  DateTime     @updatedAt
 
+  /// Traitement après envoi (worker) : type réel, contenu actif, antivirus, empreinte.
+  processingStatus   DocumentProcessing @default(PENDING)
+  /// Code de la dernière erreur ou du motif de rejet (jamais de contenu).
+  processingError    String?
+  processingAttempts Int                @default(0)
+  processingNextAt   DateTime?
+  processedAt        DateTime?
+  /// Empreinte SHA-256 du fichier (intégrité, doublons).
+  sha256             String?            @db.Char(64)
+  /// Document identique déjà présent dans le même profil.
+  duplicateOfId      String?
+
   @@index([profileId])
+  @@index([processingStatus, processingNextAt])
+  @@index([profileId, sha256])
+}
+
+enum DocumentProcessing {
+  PENDING
+  READY
+  REJECTED
 }
 
 /// Timeline : historique personnel (alimenté par les autres modules).
 model TimelineEvent {
-  id         String   @id @default(cuid())
-  profileId  String
-  profile    Profile  @relation(fields: [profileId], references: [id], onDelete: Cascade)
-  occurredAt DateTime
+  id            String   @id @default(cuid())
+  profileId     String
+  profile       Profile  @relation(fields: [profileId], references: [id], onDelete: Cascade)
+  occurredAt    DateTime
   /// Auteur (titulaire ou proche DiaCircle) ; null pour une action automatique.
-  actorId    String?
-  feature    String
-  title      String
-  payload    Json?
+  actorId       String?
+  feature       String
+  title         String
+  payload       Json?
+  /// Événement métier d'origine (OutboxEvent) : une même projection n'est jamais dupliquée.
+  sourceEventId String?  @unique
 
   @@index([profileId, occurredAt])
   @@index([profileId, feature, occurredAt])
@@ -344,24 +428,164 @@ enum CircleRole {
   GUARDIAN
 }
 
-/// DiaCircle : partage explicite, par fonctionnalité, révocable.
+/// DiaCircle : partage explicite, par fonctionnalité (lecture ou écriture), révocable,
+/// éventuellement temporaire.
 model CircleMember {
-  id             String     @id @default(cuid())
+  id             String           @id @default(cuid())
   profileId      String
-  profile        Profile    @relation(fields: [profileId], references: [id], onDelete: Cascade)
+  profile        Profile          @relation(fields: [profileId], references: [id], onDelete: Cascade)
   invitedEmail   String
   userId         String?
-  user           User?      @relation("CircleMemberUser", fields: [userId], references: [id], onDelete: SetNull)
+  user           User?            @relation("CircleMemberUser", fields: [userId], references: [id], onDelete: SetNull)
   role           CircleRole
+  /// Fonctionnalités consultables.
   sharedFeatures String[]
+  /// Sous-ensemble modifiable (vide pour un viewer).
+  writeFeatures  String[]
+  /// Partage temporaire : sans effet après cette date.
+  expiresAt      DateTime?
+  /// Relation de compte sur laquelle repose le partage : y mettre fin révoque le partage.
+  relationId     String?
+  relation       AccountRelation? @relation(fields: [relationId], references: [id], onDelete: SetNull)
   acceptedAt     DateTime?
   revokedAt      DateTime?
-  createdAt      DateTime   @default(now())
-  updatedAt      DateTime   @updatedAt
+  createdAt      DateTime         @default(now())
+  updatedAt      DateTime         @updatedAt
 
   @@unique([profileId, invitedEmail])
   @@index([userId])
   @@index([invitedEmail])
+  @@index([relationId])
+}
+
+enum RelationKind {
+  CO_PARENT
+  PARTNER
+  FAMILY
+  CAREGIVER
+  OTHER
+}
+
+enum RelationStatus {
+  PENDING
+  ACTIVE
+  DECLINED
+  ENDED
+}
+
+/// Relation de confiance entre deux comptes (co-parent, conjoint, famille, aidant).
+/// Proposée par e-mail, acceptée par le destinataire ; chacun peut y mettre fin, ce qui
+/// révoque les partages DiaCircle entre les deux comptes.
+model AccountRelation {
+  id             String         @id @default(cuid())
+  requesterId    String
+  requester      User           @relation("RelationRequester", fields: [requesterId], references: [id], onDelete: Cascade)
+  addresseeEmail String
+  addresseeId    String?
+  addressee      User?          @relation("RelationAddressee", fields: [addresseeId], references: [id], onDelete: Cascade)
+  kind           RelationKind
+  status         RelationStatus @default(PENDING)
+  createdAt      DateTime       @default(now())
+  respondedAt    DateTime?
+  endedAt        DateTime?
+  shares         CircleMember[]
+
+  @@unique([requesterId, addresseeEmail])
+  @@index([addresseeEmail, status])
+  @@index([addresseeId, status])
+}
+
+enum TransferStatus {
+  PENDING
+  ACCEPTED
+  DECLINED
+  CANCELED
+}
+
+/// Transfert d'un bénéficiaire vers un autre compte (enfant devenu majeur, co-parent).
+model ProfileTransfer {
+  id          String         @id @default(cuid())
+  profileId   String
+  profile     Profile        @relation(fields: [profileId], references: [id], onDelete: Cascade)
+  fromUserId  String
+  fromUser    User           @relation("TransferFrom", fields: [fromUserId], references: [id], onDelete: Cascade)
+  toEmail     String
+  toUserId    String?
+  toUser      User?          @relation("TransferTo", fields: [toUserId], references: [id], onDelete: SetNull)
+  keepAccess  Boolean        @default(true)
+  status      TransferStatus @default(PENDING)
+  expiresAt   DateTime
+  createdAt   DateTime       @default(now())
+  respondedAt DateTime?
+
+  @@index([profileId, status])
+  @@index([toEmail, status])
+}
+
+enum SubscriptionProvider {
+  DIABRAIN
+  APP_STORE
+  GOOGLE_PLAY
+  STRIPE
+}
+
+enum SubscriptionStatus {
+  TRIALING
+  ACTIVE
+  PAST_DUE
+  CANCELED
+  EXPIRED
+}
+
+enum BillingPeriod {
+  MONTHLY
+  YEARLY
+  TRIAL
+  OFFERED
+}
+
+/// Abonnement DiaBrain+ : état tel que notifié par le fournisseur de paiement (aucune donnée
+/// de paiement), ou géré par DiaBrain (essai gratuit, abonnement offert).
+model Subscription {
+  id                String               @id @default(cuid())
+  userId            String
+  user              User                 @relation(fields: [userId], references: [id], onDelete: Cascade)
+  provider          SubscriptionProvider
+  externalId        String
+  status            SubscriptionStatus
+  period            BillingPeriod
+  startedAt         DateTime             @default(now())
+  currentPeriodEnd  DateTime
+  cancelAtPeriodEnd Boolean              @default(false)
+  canceledAt        DateTime?
+  /// Date du dernier événement appliqué : un événement plus ancien est ignoré.
+  lastEventAt       DateTime             @default(now())
+  updatedAt         DateTime             @updatedAt
+
+  @@unique([provider, externalId])
+  @@index([userId])
+}
+
+/// Événements de paiement déjà traités (idempotence des notifications).
+model BillingEvent {
+  id         String               @id @default(cuid())
+  provider   SubscriptionProvider
+  eventId    String
+  receivedAt DateTime             @default(now())
+
+  @@unique([provider, eventId])
+}
+
+/// Compteurs d'usage mensuels (quotas qui ne se déduisent pas des données, ex. Brain Scan).
+model UsageCounter {
+  userId String
+  user   User   @relation(fields: [userId], references: [id], onDelete: Cascade)
+  metric String
+  /// Mois UTC, « 2026-12 ».
+  period String
+  count  Int    @default(0)
+
+  @@id([userId, metric, period])
 }
 
 enum DeviceKind {
@@ -549,4 +773,150 @@ model ProfileDevice {
   updatedAt       DateTime     @updatedAt
 
   @@index([profileId])
+}
+
+// ---------------------------------------------------------------------------------------
+// Fiabilité des échanges, synchronisation, notifications
+// ---------------------------------------------------------------------------------------
+
+/// Boîte d'envoi des événements métier (transactional outbox). Chaque événement est
+/// enregistré avant d'être distribué ; `pending` liste les abonnés qui ne l'ont pas encore
+/// traité. Le worker relance ceux qui ont échoué, avec un délai croissant.
+model OutboxEvent {
+  id            String    @id @default(cuid())
+  type          String
+  profileId     String
+  actorId       String?
+  payload       Json
+  pending       String[]
+  attempts      Int       @default(0)
+  /// Prochaine tentative ; sert aussi de bail pendant la distribution en cours.
+  nextAttemptAt DateTime  @default(now())
+  lastError     String?
+  createdAt     DateTime  @default(now())
+  completedAt   DateTime?
+  /// Abandonné après trop d'échecs : à examiner (supervision).
+  deadAt        DateTime?
+
+  @@index([completedAt, deadAt, nextAttemptAt])
+  @@index([profileId, createdAt])
+}
+
+/// Journal des modifications pour la synchronisation des appareils. Alimenté par des
+/// déclencheurs PostgreSQL (aucune écriture ne peut l'oublier, cascades comprises).
+/// Ordre : (txid, seq) ; seules les transactions terminées sont servies (pas de trou).
+model SyncChange {
+  seq       BigInt              @id @default(autoincrement())
+  txid      Unsupported("xid8") @default(dbgenerated("pg_current_xact_id()"))
+  profileId String
+  entity    String
+  entityId  String
+  deleted   Boolean             @default(false)
+  changedAt DateTime            @default(now())
+
+  @@index([profileId])
+  @@index([changedAt])
+}
+
+/// Requête rejouée sans effet en double (en-tête Idempotency-Key des clients hors ligne).
+model IdempotencyRecord {
+  id          String   @id @default(cuid())
+  userId      String
+  key         String
+  /// Empreinte de la méthode, de l'URL et du corps : une clé ne vaut que pour une requête.
+  requestHash String   @db.Char(64)
+  statusCode  Int?
+  response    String?
+  createdAt   DateTime @default(now())
+  expiresAt   DateTime
+
+  @@unique([userId, key])
+  @@index([expiresAt])
+}
+
+enum PushPlatform {
+  WEB
+  EXPO
+}
+
+/// Appareil qui reçoit les notifications push. Le jeton (ou l'abonnement Web Push) est
+/// chiffré (SecretBox) ; seule son empreinte sert à l'unicité.
+model PushDevice {
+  id           String                 @id @default(cuid())
+  userId       String
+  user         User                   @relation(fields: [userId], references: [id], onDelete: Cascade)
+  platform     PushPlatform
+  tokenHash    String                 @unique @db.Char(64)
+  tokenSealed  String
+  label        String?
+  createdAt    DateTime               @default(now())
+  lastSeenAt   DateTime               @default(now())
+  /// Désactivé par le fournisseur (jeton expiré) ou après trop d'échecs.
+  disabledAt   DateTime?
+  failureCount Int                    @default(0)
+  deliveries   NotificationDelivery[]
+
+  @@index([userId])
+}
+
+/// Notification de l'application (boîte de réception) : le titre peut évoquer la santé,
+/// il n'est donc jamais envoyé tel quel aux fournisseurs push (texte générique).
+model Notification {
+  id         String                 @id @default(cuid())
+  userId     String
+  user       User                   @relation(fields: [userId], references: [id], onDelete: Cascade)
+  profileId  String?
+  category   String
+  kind       String
+  title      String
+  body       String?
+  data       Json?
+  /// Clé de déduplication (ex. rappel + occurrence + destinataire) : une seule notification.
+  dedupeKey  String                 @unique
+  createdAt  DateTime               @default(now())
+  readAt     DateTime?
+  deliveries NotificationDelivery[]
+
+  @@index([userId, createdAt])
+  @@index([userId, readAt])
+}
+
+enum DeliveryStatus {
+  PENDING
+  SENT
+  FAILED
+  DEAD
+}
+
+/// Envoi d'une notification à un appareil, relancé en cas d'échec temporaire.
+model NotificationDelivery {
+  id             String         @id @default(cuid())
+  notificationId String
+  notification   Notification   @relation(fields: [notificationId], references: [id], onDelete: Cascade)
+  deviceId       String
+  device         PushDevice     @relation(fields: [deviceId], references: [id], onDelete: Cascade)
+  status         DeliveryStatus @default(PENDING)
+  attempts       Int            @default(0)
+  nextAttemptAt  DateTime       @default(now())
+  lastError      String?
+  sentAt         DateTime?
+
+  @@unique([notificationId, deviceId])
+  @@index([status, nextAttemptAt])
+}
+
+/// E-mails transactionnels en attente de renvoi après un échec du fournisseur. Le message
+/// (qui peut contenir un lien de connexion) est chiffré au repos.
+model MailQueue {
+  id            String    @id @default(cuid())
+  template      String
+  sealed        String
+  attempts      Int       @default(0)
+  nextAttemptAt DateTime  @default(now())
+  lastError     String?
+  createdAt     DateTime  @default(now())
+  sentAt        DateTime?
+  deadAt        DateTime?
+
+  @@index([sentAt, deadAt, nextAttemptAt])
 }

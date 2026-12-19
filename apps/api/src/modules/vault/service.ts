@@ -1,18 +1,39 @@
-import { PLAN_LIMITS, type VaultDocumentInput, type VaultUploadInput } from '@diabrain/core';
+import { type VaultDocumentInput, type VaultUploadInput } from '@diabrain/core';
 import type { DocumentKind, PrismaClient, VaultDocument } from '@prisma/client';
 import { randomToken } from '../../lib/crypto.js';
-import { mapEnums, toDb } from '../../lib/enums.js';
-import { conflict, notFound, planRequired } from '../../lib/errors.js';
+import { fromDb, mapEnums, toDb } from '../../lib/enums.js';
+import { conflict, notFound } from '../../lib/errors.js';
 import type { ObjectStorage } from '../../lib/storage/types.js';
 import type { AccessService } from '../../services/access.js';
 import type { AuditService } from '../../services/audit.js';
 import type { EventBus } from '../../services/events.js';
+import type { QuotaService } from '../../services/quota.js';
 
-const MB = 1024 * 1024;
-
-/** La clé de stockage reste interne : elle ne sort jamais de l'API. */
-export function presentDocument({ storageKey: _key, ...doc }: VaultDocument) {
-  return mapEnums(doc, ['kind', 'scanStatus']);
+/**
+ * La clé de stockage et la mécanique de traitement restent internes. `processing` dit au
+ * client si le fichier est vérifié (`ready`), en cours (`pending`) ou refusé, avec le motif.
+ */
+export function presentDocument(document: VaultDocument) {
+  const {
+    storageKey: _key,
+    processingStatus,
+    processingError,
+    processingAttempts: _attempts,
+    processingNextAt: _next,
+    processedAt,
+    duplicateOfId,
+    ...doc
+  } = document;
+  const status = fromDb<'pending' | 'ready' | 'rejected'>(processingStatus);
+  return {
+    ...mapEnums(doc, ['kind', 'scanStatus']),
+    processing: {
+      status,
+      reason: status === 'rejected' ? processingError : null,
+      processedAt,
+      duplicateOfId,
+    },
+  };
 }
 
 /**
@@ -27,6 +48,7 @@ export class VaultService {
     private readonly audit: AuditService,
     private readonly events: EventBus,
     private readonly storage: ObjectStorage,
+    private readonly quotas: QuotaService,
   ) {}
 
   async list(userId: string, profileId: string) {
@@ -41,14 +63,7 @@ export class VaultService {
   async createUpload(userId: string, profileId: string, input: VaultUploadInput) {
     const { plan, ownerId } = await this.access.profile(userId, profileId, 'dia-vault', 'write');
     // Quota par compte titulaire, tous profils confondus (envois en attente inclus).
-    const used = await this.db.vaultDocument.aggregate({
-      where: { profile: { ownerId } },
-      _sum: { sizeBytes: true },
-    });
-    const quota = PLAN_LIMITS[plan].vaultStorageMb * MB;
-    if ((used._sum.sizeBytes ?? 0) + input.sizeBytes > quota) {
-      throw planRequired('Espace DiaVault insuffisant pour votre offre.');
-    }
+    await this.quotas.assert(plan, 'vaultStorageMb', { ownerId }, input.sizeBytes);
     // Clé opaque : aucun nom de fichier ni donnée personnelle dans le stockage.
     const storageKey = `profiles/${profileId}/${randomToken(24)}`;
     const doc = await this.db.vaultDocument.create({
@@ -71,9 +86,21 @@ export class VaultService {
       await this.storage.delete([doc.storageKey]);
       throw conflict('UPLOAD_MISMATCH', 'Le fichier reçu ne correspond pas à la déclaration.');
     }
-    const saved = await this.db.vaultDocument.update({
-      where: { id },
-      data: { uploadedAt: new Date() },
+    // Finalisation et événement dans la même transaction : pas de document envoyé sans
+    // rappel ni Timeline, même en cas d'arrêt du processus entre les deux.
+    const { saved, recorded } = await this.db.$transaction(async (tx) => {
+      const saved = await tx.vaultDocument.update({
+        where: { id },
+        // Le worker vérifie le fichier (type réel, antivirus, empreinte) dès que possible.
+        data: { uploadedAt: new Date(), processingStatus: 'PENDING', processingNextAt: new Date() },
+      });
+      const recorded = await this.events.record(tx, {
+        type: 'document.uploaded',
+        profileId,
+        actorId: userId,
+        document: saved,
+      });
+      return { saved, recorded };
     });
     await this.audit.record({
       actorId: userId,
@@ -82,12 +109,7 @@ export class VaultService {
       entity: 'VaultDocument',
       entityId: id,
     });
-    await this.events.publish({
-      type: 'document.uploaded',
-      profileId,
-      actorId: userId,
-      document: saved,
-    });
+    await this.events.dispatch(recorded);
     return presentDocument(saved);
   }
 
@@ -95,6 +117,9 @@ export class VaultService {
     await this.access.profile(userId, profileId, 'dia-vault', 'read');
     const doc = await this.find(profileId, id);
     if (!doc.uploadedAt) throw notFound();
+    if (doc.processingStatus === 'REJECTED') {
+      throw conflict('DOCUMENT_REJECTED', 'Ce fichier a été refusé et supprimé.');
+    }
     await this.audit.record({
       actorId: userId,
       profileId,

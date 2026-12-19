@@ -1,11 +1,19 @@
 import type { FastifyInstance } from 'fastify';
 import {
+  BENEFICIARY_KIND_LABELS,
+  CIRCLE_ROLE_LABELS,
+  CIRCLE_ROLES,
   FEATURES,
+  LOCALES,
   MEDICAL_DISCLAIMER,
   PLAN_LABELS,
-  PLAN_LIMITS,
+  PLAN_SUMMARIES,
   PLANS,
+  RELATION_KIND_LABELS,
+  SHAREABLE_FEATURES,
   featuresForPlan,
+  jsonLimits,
+  planComparison,
   regionDirectory,
 } from '@diabrain/core';
 import { z } from 'zod';
@@ -29,21 +37,29 @@ export async function metaRoutes(app: FastifyInstance) {
 
   // Choix de la région : régions du monde et pays, noms dans la langue demandée.
   app.get('/v1/regions', async (req) => {
-    const { locale } = z
-      .object({ locale: z.enum(['fr', 'en', 'es', 'de', 'it', 'pt', 'ar']).default('fr') })
-      .parse(req.query);
+    const { locale } = z.object({ locale: z.enum(LOCALES).default('fr') }).parse(req.query);
     return { regions: regionDirectory(locale) };
   });
 
+  // Offres Free et DiaBrain+ : fonctionnalités, limites (null : illimité), comparatif.
+  // Les prix viennent des boutiques (App Store, Google Play, Stripe), pas de l'API.
   app.get('/v1/plans', async () => ({
     plans: PLANS.map((plan) => ({
       id: plan,
       label: PLAN_LABELS[plan],
-      // JSON ne sait pas représenter Infinity : null signifie « illimité ».
-      limits: Object.fromEntries(
-        Object.entries(PLAN_LIMITS[plan]).map(([k, v]) => [k, Number.isFinite(v) ? v : null]),
-      ),
+      summary: PLAN_SUMMARIES[plan],
+      limits: jsonLimits(plan),
       features: featuresForPlan(plan),
     })),
+    comparison: planComparison(),
+    trialDays: app.env.PLUS_TRIAL_DAYS,
+  }));
+
+  // Vocabulaire du partage : rôles, fonctionnalités partageables, relations, bénéficiaires.
+  app.get('/v1/sharing/options', async () => ({
+    roles: CIRCLE_ROLES.map((id) => ({ id, label: CIRCLE_ROLE_LABELS[id] })),
+    shareableFeatures: SHAREABLE_FEATURES,
+    relationKinds: Object.entries(RELATION_KIND_LABELS).map(([id, label]) => ({ id, label })),
+    beneficiaryKinds: Object.entries(BENEFICIARY_KIND_LABELS).map(([id, label]) => ({ id, label })),
   }));
 }

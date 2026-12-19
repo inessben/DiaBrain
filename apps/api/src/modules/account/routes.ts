@@ -1,12 +1,18 @@
-import { regionChoiceSchema } from '@diabrain/core';
+import { accountProfileSchema, regionChoiceSchema } from '@diabrain/core';
 import type { FastifyInstance } from 'fastify';
 import { z } from 'zod';
+import { parsePatch } from '../../lib/validation.js';
 
 export async function accountRoutes(app: FastifyInstance) {
   const { account } = app.services;
   app.addHook('preHandler', app.authenticate);
 
   app.get('/me', async (req) => account.me(req.user.sub));
+
+  // Profil personnel : prénom, nom, langue, fuseau horaire.
+  app.patch('/me', async (req) =>
+    account.updateProfile(req.user.sub, parsePatch(accountProfileSchema, req.body)),
+  );
 
   app.get('/me/export', async (req, reply) => {
     reply.header('Content-Disposition', 'attachment; filename="diabrain-export.json"');

@@ -1,6 +1,8 @@
 export * from './safety.js';
 export * from './features.js';
 export * from './plans.js';
+export * from './permissions.js';
+export * from './subscription.js';
 export * from './stock.js';
 export * from './bags.js';
 export * from './travel.js';
@@ -10,4 +12,7 @@ export * from './brain.js';
 export * from './scan.js';
 export * from './regions.js';
 export * from './catalog.js';
+export * from './files.js';
+export * from './notifications.js';
+export * from './reliability.js';
 export * from './schemas/index.js';

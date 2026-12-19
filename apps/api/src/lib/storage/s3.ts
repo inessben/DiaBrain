@@ -59,6 +59,18 @@ export function createS3Storage(env: Env): ObjectStorage {
         throw err;
       }
     },
+    async read(key, maxBytes) {
+      try {
+        const res = await client.send(new GetObjectCommand({ Bucket, Key: key }));
+        if ((res.ContentLength ?? 0) > maxBytes) throw new Error('Fichier trop volumineux.');
+        const bytes = await res.Body!.transformToByteArray();
+        if (bytes.length > maxBytes) throw new Error('Fichier trop volumineux.');
+        return Buffer.from(bytes);
+      } catch (err) {
+        if ((err as { name?: string }).name === 'NoSuchKey') return null;
+        throw err;
+      }
+    },
     async delete(keys) {
       if (keys.length === 0) return;
       for (let i = 0; i < keys.length; i += 1000) {

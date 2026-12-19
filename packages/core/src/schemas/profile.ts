@@ -1,13 +1,19 @@
 import { z } from 'zod';
+import { BENEFICIARY_KINDS } from '../permissions.js';
 import { nonEmptyText, optionalNote } from './common.js';
 
-/** Mon Brain : informations personnelles (aucune donnée thérapeutique calculée). */
+/**
+ * Mon Brain : un bénéficiaire, c'est-à-dire la personne vivant avec un DT1 (soi-même, un
+ * enfant, un proche aidé). Informations personnelles, aucune donnée thérapeutique calculée.
+ */
 export const profileSchema = z.object({
   firstName: nonEmptyText,
   lastName: nonEmptyText.optional(),
   birthDate: z.coerce.date().optional(),
   diagnosisYear: z.number().int().min(1900).max(2100).optional(),
-  /** Profil géré par un parent pour un enfant (Mode parent). */
+  /** Absent : `child` si `isManagedChild`, sinon `self`. */
+  kind: z.enum(BENEFICIARY_KINDS).optional(),
+  /** Ancien indicateur du Mode parent, conservé pour les clients existants (= kind child). */
   isManagedChild: z.boolean().default(false),
   notes: optionalNote,
 });

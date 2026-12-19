@@ -5,13 +5,19 @@ import { ZodError } from 'zod';
 import { AppError } from '../lib/errors.js';
 
 /**
- * Format d'erreur unique : { error: { code, message, issues? } }.
+ * Format d'erreur unique : { error: { code, message, issues?, details? } }.
  * Jamais de pile d'appels ni de détail interne dans la réponse.
  */
 export const errorPlugin = fp(async (app: FastifyInstance) => {
   app.setErrorHandler((err: FastifyError | Error, req, reply) => {
     if (err instanceof AppError) {
-      return reply.status(err.statusCode).send({ error: { code: err.code, message: err.message } });
+      return reply.status(err.statusCode).send({
+        error: {
+          code: err.code,
+          message: err.message,
+          ...(err.details && { details: err.details }),
+        },
+      });
     }
     if (err instanceof ZodError) {
       return reply.status(400).send({

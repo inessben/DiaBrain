@@ -25,7 +25,7 @@ export class EmergencyService {
   ) {}
 
   async listShares(userId: string, profileId: string) {
-    await this.access.profile(userId, profileId, 'emergency-card', 'owner');
+    await this.access.profile(userId, profileId, 'emergency-card', 'manage');
     return this.db.emergencyShare.findMany({
       where: { profileId, revokedAt: null },
       select: { id: true, label: true, createdAt: true, lastAccessAt: true },
@@ -34,7 +34,7 @@ export class EmergencyService {
   }
 
   async createShare(userId: string, profileId: string, input: EmergencyShareInput) {
-    await this.access.profile(userId, profileId, 'emergency-card', 'owner');
+    await this.access.profile(userId, profileId, 'emergency-card', 'manage');
     if (!(await this.db.emergencyCard.count({ where: { profileId } }))) {
       throw notFound("Créez d'abord la carte d'urgence.");
     }
@@ -69,7 +69,7 @@ export class EmergencyService {
   }
 
   async revokeShare(userId: string, profileId: string, id: string) {
-    await this.access.profile(userId, profileId, 'emergency-card', 'owner');
+    await this.access.profile(userId, profileId, 'emergency-card', 'manage');
     const share = await this.db.emergencyShare.findFirst({
       where: { id, profileId, revokedAt: null },
     });

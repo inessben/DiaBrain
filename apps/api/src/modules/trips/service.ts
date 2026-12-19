@@ -15,7 +15,10 @@ import type { AccessService, ProfileScope } from '../../services/access.js';
 import type { AuditService } from '../../services/audit.js';
 import type { EventBus } from '../../services/events.js';
 
-const present = (trip: Trip) => ({ ...trip, days: tripDays(trip.startDate, trip.endDate) });
+export const presentTrip = (trip: Trip) => ({
+  ...trip,
+  days: tripDays(trip.startDate, trip.endDate),
+});
 
 /**
  * Plan DiaTravel d'un voyage. Chaque source n'est lue que si elle est accessible à
@@ -35,6 +38,7 @@ export async function computeTravelPlan(
           where: {
             profileId,
             uploadedAt: { not: null },
+            processingStatus: { not: 'REJECTED' },
             kind: { in: ['TRAVEL_CERTIFICATE', 'PRESCRIPTION'] },
           },
           select: { id: true, kind: true, expiresAt: true },
@@ -74,7 +78,7 @@ export class TripService {
       where: { profileId },
       orderBy: { startDate: 'desc' },
     });
-    return trips.map(present);
+    return trips.map(presentTrip);
   }
 
   async create(userId: string, profileId: string, input: TripInput) {
@@ -89,7 +93,7 @@ export class TripService {
       entityId: trip.id,
     });
     await this.events.publish({ type: 'trip.created', profileId, actorId: userId, trip });
-    return present(trip);
+    return presentTrip(trip);
   }
 
   async update(userId: string, profileId: string, id: string, input: Partial<TripInput>) {
@@ -109,7 +113,7 @@ export class TripService {
       entityId: id,
     });
     await this.events.publish({ type: 'trip.updated', profileId, actorId: userId, trip });
-    return present(trip);
+    return presentTrip(trip);
   }
 
   async delete(userId: string, profileId: string, id: string) {
@@ -137,7 +141,7 @@ export class TripService {
     await this.access.profile(userId, profileId, 'dia-travel', 'read');
     const scope = await this.access.scope(userId, profileId);
     const trip = await this.find(profileId, id);
-    return { trip: present(trip), plan: await computeTravelPlan(this.db, scope, trip) };
+    return { trip: presentTrip(trip), plan: await computeTravelPlan(this.db, scope, trip) };
   }
 
   /**
@@ -201,7 +205,7 @@ export class TripService {
       trip,
       shortfall,
     });
-    return { trip: present(trip), plan: await computeTravelPlan(this.db, scope, trip) };
+    return { trip: presentTrip(trip), plan: await computeTravelPlan(this.db, scope, trip) };
   }
 
   private async find(profileId: string, id: string) {

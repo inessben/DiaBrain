@@ -4,12 +4,11 @@ import {
   expiryStatus,
   hasFeature,
   type BrainInput,
-  type Plan,
 } from '@diabrain/core';
 import type { PrismaClient } from '@prisma/client';
 import { fromDb } from '../../lib/enums.js';
 import { planRequired } from '../../lib/errors.js';
-import type { AccessService, ProfileScope } from '../../services/access.js';
+import { planOf, type AccessService, type ProfileScope } from '../../services/access.js';
 import { presentBag } from '../bags/service.js';
 import { reminderAgenda } from '../reminders/service.js';
 import { presentSupply } from '../supplies/service.js';
@@ -41,7 +40,7 @@ export class BrainService {
   async parentOverview(userId: string, now = new Date()) {
     const user = await this.db.user.findUniqueOrThrow({
       where: { id: userId },
-      select: { plan: true },
+      select: { plan: true, planExpiresAt: true },
     });
     const [own, shared] = await Promise.all([
       this.db.profile.findMany({
@@ -60,7 +59,7 @@ export class BrainService {
         select: { profileId: true },
       }),
     ]);
-    if (own.length > 0 && !hasFeature(fromDb<Plan>(user.plan), 'parent-mode')) {
+    if (own.length > 0 && !hasFeature(planOf(user), 'parent-mode')) {
       throw planRequired('Le Mode parent fait partie de DiaBrain+.');
     }
     const ids = [...own.map((p) => p.id), ...shared.map((s) => s.profileId)];
@@ -129,6 +128,7 @@ export class BrainService {
               where: {
                 profileId,
                 uploadedAt: { not: null },
+                processingStatus: { not: 'REJECTED' },
                 OR: [{ expiresAt: { lte: soon } }, { kind: 'SCHOOL_PLAN' }],
               },
               orderBy: { expiresAt: 'asc' },

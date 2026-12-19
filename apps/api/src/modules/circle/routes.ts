@@ -1,4 +1,4 @@
-import { circleInviteSchema, idSchema } from '@diabrain/core';
+import { circleInviteSchema, circleUpdateSchema, idSchema } from '@diabrain/core';
 import type { FastifyInstance } from 'fastify';
 import { z } from 'zod';
 import { parsePatch } from '../../lib/validation.js';
@@ -6,7 +6,6 @@ import { profileParams } from '../profiles/routes.js';
 
 const memberParams = profileParams.extend({ id: idSchema });
 const idParams = z.object({ id: idSchema });
-const memberUpdateSchema = circleInviteSchema.omit({ email: true });
 
 export async function circleRoutes(app: FastifyInstance) {
   const { circle } = app.services;
@@ -25,9 +24,15 @@ export async function circleRoutes(app: FastifyInstance) {
     return circle.invite(req.user.sub, profileId, circleInviteSchema.parse(req.body));
   });
 
+  // Journal des consultations et modifications faites par les proches.
+  app.get(`${base}/activity`, async (req) => {
+    const { profileId } = profileParams.parse(req.params);
+    return { activity: await circle.activity(req.user.sub, profileId) };
+  });
+
   app.patch(`${base}/:id`, async (req) => {
     const { profileId, id } = memberParams.parse(req.params);
-    return circle.update(req.user.sub, profileId, id, parsePatch(memberUpdateSchema, req.body));
+    return circle.update(req.user.sub, profileId, id, parsePatch(circleUpdateSchema, req.body));
   });
 
   app.delete(`${base}/:id`, async (req, reply) => {
@@ -35,6 +40,9 @@ export async function circleRoutes(app: FastifyInstance) {
     await circle.revoke(req.user.sub, profileId, id);
     reply.status(204);
   });
+
+  // Vue d'ensemble : ce que je partage et ce qui m'est partagé.
+  app.get('/sharing', async (req) => circle.overview(req.user.sub));
 
   // Côté proche invité.
   app.get('/circle/invitations', async (req) => ({

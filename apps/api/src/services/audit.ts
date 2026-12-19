@@ -9,7 +9,12 @@ export type AuditAction =
   | 'write-shared'
   | 'login'
   | 'logout'
-  | 'session-reuse';
+  | 'session-reuse'
+  | 'verify-email'
+  | 'password-reset-request'
+  | 'password-change'
+  | 'transfer'
+  | 'subscription';
 
 export interface AuditEntry {
   actorId: string | null;

@@ -30,6 +30,14 @@ describe('configuration', () => {
     expect(run).toThrow(/JWT_ACCESS_SECRET/);
     expect(run).toThrow(/API_CORS_ORIGIN/);
     expect(run).toThrow(/S3_SSE/);
+    expect(run).toThrow(/APP_URL/);
+    expect(run).toThrow(/DATA_ENCRYPTION_KEYS/);
+    expect(run).toThrow(/CLAMAV_HOST/);
+  });
+
+  it('exige les dépendances des intégrations choisies', () => {
+    expect(() => loadEnv({ ...base, MAIL_TRANSPORT: 'brevo' })).toThrow(/BREVO_API_KEY/);
+    expect(() => loadEnv({ ...base, VAPID_PUBLIC_KEY: 'abc' })).toThrow(/VAPID_PRIVATE_KEY/);
   });
 
   it('accepte une configuration de production complète', () => {
@@ -42,6 +50,9 @@ describe('configuration', () => {
       S3_SSE: 'aws:kms',
       S3_ACCESS_KEY: 'key',
       S3_SECRET_KEY: 'secret',
+      APP_URL: 'https://app.diabrain.fr',
+      DATA_ENCRYPTION_KEYS: `k1:${Buffer.alloc(32, 7).toString('base64url')}`,
+      CLAMAV_HOST: 'clamav.internal',
     });
     expect(env.APP_ENV).toBe('production');
   });

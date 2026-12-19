@@ -1,6 +1,6 @@
 import type { FeatureId } from '@diabrain/core';
 import type { Prisma, PrismaClient } from '@prisma/client';
-import type { DomainEvent } from './events.js';
+import type { DomainEvent, EventContext } from './events.js';
 
 interface TimelineEntry {
   feature: FeatureId;
@@ -21,6 +21,12 @@ export function toTimelineEntry(e: DomainEvent): TimelineEntry | null {
       return {
         feature: e.isManagedChild ? 'parent-mode' : 'my-brain',
         title: `Profil créé : ${e.firstName}`,
+      };
+    case 'profile.transferred':
+      return {
+        feature: 'my-brain',
+        title: 'Profil transféré vers un autre compte',
+        payload: { keepAccess: e.keepAccess },
       };
     case 'supply.created':
       return {
@@ -115,6 +121,12 @@ export function toTimelineEntry(e: DomainEvent): TimelineEntry | null {
         title: `Matériel retiré : ${e.label}`,
         payload: { deviceId: e.deviceId },
       };
+    case 'document.rejected':
+      return {
+        feature: 'dia-vault',
+        title: `Document refusé : ${e.title}`,
+        payload: { documentId: e.documentId, reason: e.reason },
+      };
     case 'emergency-card.updated':
       return { feature: 'emergency-card', title: "Carte d'urgence mise à jour" };
     case 'emergency-share.created':
@@ -132,6 +144,8 @@ export function toTimelineEntry(e: DomainEvent): TimelineEntry | null {
     case 'circle.revoked':
     case 'circle.left':
       return { feature: 'dia-circle', title: 'Partage arrêté', payload: { memberId: e.memberId } };
+    case 'circle.updated':
+      return { feature: 'dia-circle', title: 'Partage modifié', payload: { memberId: e.memberId } };
     default:
       return null;
   }
@@ -141,16 +155,21 @@ export function toTimelineEntry(e: DomainEvent): TimelineEntry | null {
 export class TimelineProjector {
   constructor(private readonly db: PrismaClient) {}
 
-  readonly handle = async (event: DomainEvent) => {
+  /** Idempotent : une entrée par événement (`sourceEventId`), même s'il est rejoué. */
+  readonly handle = async (event: DomainEvent, ctx: EventContext) => {
     const entry = toTimelineEntry(event);
     if (!entry) return;
-    await this.db.timelineEvent.create({
-      data: {
-        profileId: event.profileId,
-        actorId: event.actorId,
-        occurredAt: new Date(),
-        ...entry,
-      },
+    await this.db.timelineEvent.createMany({
+      data: [
+        {
+          profileId: event.profileId,
+          actorId: event.actorId,
+          occurredAt: ctx.occurredAt,
+          sourceEventId: ctx.eventId,
+          ...entry,
+        },
+      ],
+      skipDuplicates: true,
     });
   };
 }

@@ -9,5 +9,10 @@ export interface ObjectStorage {
   presignDownload(key: string): Promise<{ url: string; expiresIn: number }>;
   /** Taille réelle du fichier stocké, ou null s'il n'existe pas. */
   size(key: string): Promise<number | null>;
+  /**
+   * Contenu du fichier (traitement côté serveur : vérification, antivirus, empreinte),
+   * ou null s'il n'existe pas. Refuse un fichier plus grand que `maxBytes`.
+   */
+  read(key: string, maxBytes: number): Promise<Buffer | null>;
   delete(keys: string[]): Promise<void>;
 }

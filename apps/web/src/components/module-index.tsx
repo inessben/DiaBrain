@@ -2,12 +2,7 @@
 
 import Link from 'next/link';
 import { useState } from 'react';
-import {
-  FEATURE_GROUP_LABELS,
-  FEATURES,
-  PLAN_LABELS,
-  type FeatureGroup,
-} from '@diabrain/core';
+import { FEATURE_GROUP_LABELS, FEATURES, PLAN_LABELS, type FeatureGroup } from '@diabrain/core';
 
 /** La carte d'urgence a sa propre section sur l'accueil : elle ne se perd pas dans la liste. */
 const GROUPS: FeatureGroup[] = ['daily', 'outings', 'documents', 'family'];

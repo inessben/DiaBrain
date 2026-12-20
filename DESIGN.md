@@ -23,10 +23,10 @@ type 1 et leurs proches, dans un langage éditorial calme et très lisible.
 
 Demandé par la propriétaire du produit : s'appuyer sur deux sites en adaptant leur structure.
 
-| Référence | Utilisée pour | Ce qu'on en reprend |
-|---|---|---|
-| Aldmere (gabarit Webflow) | Pages principales | En-tête fixe avec bouton d'action en capsule ; grands titres serrés terminés par un point ; ligne d'intro « titre à gauche, texte à droite » ; étapes en panneaux dépliables côte à côte ; liste d'offres en lignes ; pied de page plein bleu avec le nom en très grand. |
-| Glooko XT | Pages secondaires (modules) | Bandeau de page avec titre et sous-titre ; grands panneaux teintés aux coins arrondis ; filtres en pastilles ; contenu groupé par catégorie. |
+| Référence                 | Utilisée pour               | Ce qu'on en reprend                                                                                                                                                                                                                                                      |
+| ------------------------- | --------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| Aldmere (gabarit Webflow) | Pages principales           | En-tête fixe avec bouton d'action en capsule ; grands titres serrés terminés par un point ; ligne d'intro « titre à gauche, texte à droite » ; étapes en panneaux dépliables côte à côte ; liste d'offres en lignes ; pied de page plein bleu avec le nom en très grand. |
+| Glooko XT                 | Pages secondaires (modules) | Bandeau de page avec titre et sous-titre ; grands panneaux teintés aux coins arrondis ; filtres en pastilles ; contenu groupé par catégorie.                                                                                                                             |
 
 Ce qu'on ne reprend pas : les photos de personnes (aucune image réelle disponible), les chiffres
 et témoignages (aucune donnée réelle), le bleu exact et la police des références.
@@ -47,15 +47,15 @@ marqué provisoire en attendant un vrai logo.
 Trois couleurs de marque + un accent. Le rouge d'urgence est sémantique : il ne sert qu'à la
 carte d'urgence et aux erreurs.
 
-| Rôle | Clair | Sombre | Pourquoi |
-|---|---|---|---|
-| Encre (texte) | `#0D1B2E` | `#EAF0F8` | Bleu nuit plutôt que noir : plus doux à lire longtemps. |
-| Bleu de marque | `#1F48C7` | `#8CA8FF` | Le cercle bleu est le symbole international du diabète. |
-| Teinte de panneau | `#E3ECF7` | `#172840` | Regroupe les contenus sans bordures ni ombres. |
-| Accent | `#B85A0A` | `#F2A33A` | Abricot : le point final et les mots clés de la déclaration. Jamais sur les boutons. |
-| DiaBrain+ (texte) | `#8A4B06` | `#F5B866` | Même famille que l'accent : l'offre se repère sans couleur de plus. |
-| Urgence | `#B42318` | `#C4261A` (fond), `#FF8A80` (texte) | Rouge réservé à l'urgence et aux erreurs. |
-| Fond / surface | `#F4F7FB` / `#FFFFFF` | `#0A1422` / `#111E31` | |
+| Rôle              | Clair                 | Sombre                              | Pourquoi                                                                             |
+| ----------------- | --------------------- | ----------------------------------- | ------------------------------------------------------------------------------------ |
+| Encre (texte)     | `#0D1B2E`             | `#EAF0F8`                           | Bleu nuit plutôt que noir : plus doux à lire longtemps.                              |
+| Bleu de marque    | `#1F48C7`             | `#8CA8FF`                           | Le cercle bleu est le symbole international du diabète.                              |
+| Teinte de panneau | `#E3ECF7`             | `#172840`                           | Regroupe les contenus sans bordures ni ombres.                                       |
+| Accent            | `#B85A0A`             | `#F2A33A`                           | Abricot : le point final et les mots clés de la déclaration. Jamais sur les boutons. |
+| DiaBrain+ (texte) | `#8A4B06`             | `#F5B866`                           | Même famille que l'accent : l'offre se repère sans couleur de plus.                  |
+| Urgence           | `#B42318`             | `#C4261A` (fond), `#FF8A80` (texte) | Rouge réservé à l'urgence et aux erreurs.                                            |
+| Fond / surface    | `#F4F7FB` / `#FFFFFF` | `#0A1422` / `#111E31`               |                                                                                      |
 
 Contrastes mesurés (WCAG AA) : texte secondaire `#4A5870` sur teinte 6,03:1 ; blanc sur bleu
 7,47:1 ; blanc sur rouge 6,57:1 ; accent clair sur fond 4,34:1 (réservé aux grands titres) ;

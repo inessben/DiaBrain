@@ -63,7 +63,7 @@ export const FEATURES: readonly Feature[] = [
   {
     id: 'brain-scan',
     name: 'Analyse de documents',
-    summary: "Transforme une ordonnance en stock à jour et en rappel de renouvellement.",
+    summary: 'Transforme une ordonnance en stock à jour et en rappel de renouvellement.',
     minPlan: 'plus',
     path: '/analyse-documents',
     group: 'documents',

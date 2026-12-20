@@ -7,9 +7,13 @@ import {
   type Feature,
   type FeatureGroup,
 } from '@diabrain/core';
-import { Link } from 'expo-router';
-import { Pressable, SectionList, StyleSheet, Text, View } from 'react-native';
-import { usePalette, type Palette } from '../theme';
+import { type Href } from 'expo-router';
+import { SectionList, StyleSheet, Text, View } from 'react-native';
+import { Screen } from '../../components/screen';
+import { MyBrain } from '../../components/screens';
+import { LinkButton, LinkPressable, Subtitle } from '../../components/ui';
+import { useDiaBrain } from '../../lib/diabrain';
+import { usePalette, type Palette } from '../../theme';
 
 const GROUPS: FeatureGroup[] = ['daily', 'outings', 'documents', 'family'];
 
@@ -24,6 +28,45 @@ function slugOf(feature: Feature) {
 }
 
 export default function HomeScreen() {
+  const { status } = useDiaBrain();
+  if (status === 'loading') return null;
+  return status === 'ready' ? <MySpace /> : <Welcome />;
+}
+
+const MORE = ['emergency-card', 'dia-travel', 'dia-vault'] as const;
+
+/** Accueil connecté : ce qu'il y a à faire, puis les modules absents de la barre du bas. */
+function MySpace() {
+  const { unread } = useDiaBrain();
+  return (
+    <Screen feature="my-brain" title="Mon espace">
+      {(props) => (
+        <>
+          <MyBrain {...props} />
+          <Subtitle>Autres écrans</Subtitle>
+          {MORE.map((id) => {
+            const f = getFeature(id);
+            return (
+              <LinkButton
+                key={id}
+                label={f.name}
+                href={f.path as Href}
+                kind={id === 'emergency-card' ? 'urgent' : 'quiet'}
+              />
+            );
+          })}
+          <LinkButton
+            label={unread > 0 ? `Notifications, ${unread} non lues` : 'Notifications'}
+            href="/notifications"
+          />
+          <LinkButton label="Réglages" href="/reglages" />
+        </>
+      )}
+    </Screen>
+  );
+}
+
+function Welcome() {
   const { colors } = usePalette();
   const s = styles(colors);
   const emergency = getFeature('emergency-card');
@@ -40,18 +83,18 @@ export default function HomeScreen() {
           <Text style={s.title} accessibilityRole="header">
             Moins de choses à garder en tête<Text style={s.dot}>.</Text>
           </Text>
-          <Link
+          <LinkPressable
             href={{ pathname: '/[...slug]', params: { slug: slugOf(emergency) } }}
-            asChild
+
+            accessibilityHint={emergency.summary}
+            style={({ pressed }) => [s.emergency, pressed && s.emergencyPressed]}
           >
-            <Pressable
-              accessibilityRole="link"
-              accessibilityHint={emergency.summary}
-              style={({ pressed }) => [s.emergency, pressed && s.emergencyPressed]}
-            >
-              <Text style={s.emergencyText}>Ouvrir la carte d&apos;urgence</Text>
-            </Pressable>
-          </Link>
+            <Text style={s.emergencyText}>Ouvrir la carte d&apos;urgence</Text>
+          </LinkPressable>
+          <View style={s.account}>
+            <LinkButton label="Créer un compte" href="/inscription" kind="primary" />
+            <LinkButton label="Se connecter" href="/connexion" />
+          </View>
         </View>
       }
       renderSectionHeader={({ section }) => (
@@ -60,18 +103,17 @@ export default function HomeScreen() {
         </Text>
       )}
       renderItem={({ item, index }) => (
-        <Link href={{ pathname: '/[...slug]', params: { slug: slugOf(item) } }} asChild>
-          <Pressable
-            accessibilityRole="link"
-            style={({ pressed }) => [s.row, index === 0 && s.rowFirst, pressed && s.rowPressed]}
-          >
-            <View style={s.rowHead}>
-              <Text style={s.rowName}>{item.name}</Text>
-              {item.minPlan === 'plus' && <Text style={s.plus}>{PLAN_LABELS.plus}</Text>}
-            </View>
-            <Text style={s.rowSummary}>{item.summary}</Text>
-          </Pressable>
-        </Link>
+        <LinkPressable
+          href={{ pathname: '/[...slug]', params: { slug: slugOf(item) } }}
+
+          style={({ pressed }) => [s.row, index === 0 && s.rowFirst, pressed && s.rowPressed]}
+        >
+          <View style={s.rowHead}>
+            <Text style={s.rowName}>{item.name}</Text>
+            {item.minPlan === 'plus' && <Text style={s.plus}>{PLAN_LABELS.plus}</Text>}
+          </View>
+          <Text style={s.rowSummary}>{item.summary}</Text>
+        </LinkPressable>
       )}
       ListFooterComponent={<Text style={s.disclaimer}>{MEDICAL_DISCLAIMER}</Text>}
     />
@@ -100,6 +142,7 @@ const styles = (c: Palette) =>
       justifyContent: 'center',
       paddingHorizontal: 20,
     },
+    account: { marginTop: 12, gap: 12 },
     emergencyPressed: { backgroundColor: c.urgentPressed },
     emergencyText: { color: c.onUrgent, fontWeight: '800', fontSize: 17 },
     groupTitle: {

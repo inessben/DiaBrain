@@ -3,6 +3,7 @@
 import Link from 'next/link';
 import { usePathname } from 'next/navigation';
 import { useEffect, useRef, useState } from 'react';
+import { useDiaBrain } from '@/lib/diabrain';
 import { ThemeToggle } from './theme-toggle';
 
 /** Sections de l'accueil : chaque lien pointe vers une ancre qui existe dans `app/page.tsx`. */
@@ -11,6 +12,18 @@ const NAV = [
   { href: '/#parcours', label: 'Parcours' },
   { href: '/#offres', label: 'Offres' },
   { href: '/#principes', label: 'Principes' },
+  { href: '/connexion', label: 'Se connecter' },
+];
+
+const APP_NAV = [
+  { href: '/mon-espace', label: 'Mon espace' },
+  { href: '/stocks', label: 'Stocks' },
+  { href: '/sacs', label: 'Sacs' },
+  { href: '/rappels', label: 'Rappels' },
+  { href: '/voyages', label: 'Voyages' },
+  { href: '/coffre-fort', label: 'Coffre-fort' },
+  { href: '/notifications', label: 'Notifications' },
+  { href: '/reglages', label: 'Réglages' },
 ];
 
 export function SiteHeader() {
@@ -18,6 +31,8 @@ export function SiteHeader() {
   const [scrolled, setScrolled] = useState(false);
   const menuButton = useRef<HTMLButtonElement>(null);
   const pathname = usePathname();
+  const { status, unread } = useDiaBrain();
+  const signedIn = status === 'ready';
 
   useEffect(() => setOpen(false), [pathname]);
 
@@ -41,18 +56,35 @@ export function SiteHeader() {
   }, [open]);
 
   return (
-    <header className="site-header" data-scrolled={scrolled || undefined}>
+    <header
+      className="site-header"
+      data-scrolled={scrolled || undefined}
+      data-app={signedIn || undefined}
+    >
       <div className="site-header__inner">
         <Link href="/" className="wordmark" aria-label="DiaBrain, accueil">
-          DiaBrain<span className="dot" aria-hidden="true">.</span>
+          DiaBrain
+          <span className="dot" aria-hidden="true">
+            .
+          </span>
         </Link>
 
-        <nav className="site-nav" aria-label="Sections">
+        <nav className="site-nav" aria-label={signedIn ? 'Modules' : 'Sections'}>
           <ul id="menu-principal" data-open={open || undefined}>
-            {NAV.map((item) => (
+            {(signedIn ? APP_NAV : NAV).map((item) => (
               <li key={item.href}>
-                <Link href={item.href} onClick={() => setOpen(false)}>
+                <Link
+                  href={item.href}
+                  aria-current={pathname === item.href ? 'page' : undefined}
+                  onClick={() => setOpen(false)}
+                >
                   {item.label}
+                  {item.href === '/notifications' && unread > 0 && (
+                    <span className="count">
+                      {unread}
+                      <span className="visually-hidden"> non lues</span>
+                    </span>
+                  )}
                 </Link>
               </li>
             ))}
@@ -75,9 +107,19 @@ export function SiteHeader() {
             <span className="visually-hidden">{open ? 'Fermer le menu' : 'Ouvrir le menu'}</span>
             <svg viewBox="0 0 24 24" width="22" height="22" aria-hidden="true">
               {open ? (
-                <path d="M6 6l12 12M18 6L6 18" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" />
+                <path
+                  d="M6 6l12 12M18 6L6 18"
+                  stroke="currentColor"
+                  strokeWidth="2.2"
+                  strokeLinecap="round"
+                />
               ) : (
-                <path d="M4 7h16M4 12h16M4 17h10" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" />
+                <path
+                  d="M4 7h16M4 12h16M4 17h10"
+                  stroke="currentColor"
+                  strokeWidth="2.2"
+                  strokeLinecap="round"
+                />
               )}
             </svg>
           </button>

@@ -29,7 +29,15 @@ export class ReminderNotifier {
         firstAt: { lte: now },
         OR: [{ rrule: { not: null } }, { firstAt: { gte: from } }],
       },
-      select: { id: true, profileId: true, title: true, kind: true, firstAt: true, rrule: true },
+      select: {
+        id: true,
+        profileId: true,
+        title: true,
+        kind: true,
+        firstAt: true,
+        rrule: true,
+        updatedAt: true,
+      },
     });
     const recipients = new Map<string, Promise<string[]>>();
     let created = 0;
@@ -49,6 +57,7 @@ export class ReminderNotifier {
             title: r.title,
             data: { reminderId: r.id, at: at.toISOString() },
             dedupeKey: `reminder:${r.id}:${at.toISOString()}:${userId}`,
+            occurrence: { reminderId: r.id, version: r.updatedAt.toISOString(), at },
           });
           if (ok) created++;
         }

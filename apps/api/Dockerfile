@@ -10,6 +10,7 @@ WORKDIR /repo
 FROM base AS build
 COPY package.json pnpm-lock.yaml pnpm-workspace.yaml .npmrc tsconfig.base.json ./
 COPY packages/core/package.json packages/core/
+COPY packages/client/package.json packages/client/
 COPY apps/api/package.json apps/api/
 RUN pnpm install --frozen-lockfile --filter @diabrain/api...
 COPY packages/core packages/core

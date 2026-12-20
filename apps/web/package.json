@@ -4,20 +4,25 @@
   "private": true,
   "description": "Client web et PWA DiaBrain.",
   "scripts": {
-    "dev": "next dev --port 3000",
-    "build": "next build",
+    "dev": "node scripts/build-sw.mjs && next dev --port 3000",
+    "build": "node scripts/build-sw.mjs && next build",
     "start": "next start --port 3000",
-    "typecheck": "tsc --noEmit"
+    "icons": "node scripts/build-icons.mjs",
+    "typecheck": "tsc --noEmit && tsc --noEmit -p tsconfig.sw.json"
   },
   "dependencies": {
+    "@diabrain/client": "workspace:^",
     "@diabrain/core": "workspace:^",
     "next": "^15",
     "react": "^19.1.0",
     "react-dom": "^19.1.0"
   },
   "devDependencies": {
+    "@next/env": "^15",
     "@types/node": "^22",
     "@types/react": "^19",
-    "@types/react-dom": "^19"
+    "@types/react-dom": "^19",
+    "esbuild": "^0.25",
+    "sharp": "^0.34"
   }
 }

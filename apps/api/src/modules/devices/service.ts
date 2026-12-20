@@ -110,8 +110,8 @@ export class DeviceService {
       where: { id },
       data: {
         ...(input.kind && { kind: toDb<DeviceKind>(input.kind) }),
-        brand: input.brand,
-        model: input.model,
+        brand: input.brand ?? undefined,
+        model: input.model ?? undefined,
         softwareVersion: input.softwareVersion,
         startedAt: input.startedAt,
         endedAt: input.endedAt,

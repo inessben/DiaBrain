@@ -43,12 +43,13 @@ Monorepo TypeScript (pnpm + Turborepo). Détails dans [docs/architecture.md](doc
 (couches, routes, sécurité) et [docs/environments.md](docs/environments.md) (local, tests, CI,
 staging, production).
 
-| Dossier         | Rôle                                                             |
-| --------------- | ---------------------------------------------------------------- |
-| `apps/api`      | API Fastify + Prisma/PostgreSQL : auth, accès, modules, stockage |
-| `apps/web`      | Client web Next.js, installable en PWA                           |
-| `apps/mobile`   | Applications iOS et Android (Expo)                               |
-| `packages/core` | Domaine partagé : fonctionnalités, offres, schémas, règles       |
+| Dossier           | Rôle                                                             |
+| ----------------- | ---------------------------------------------------------------- |
+| `apps/api`        | API Fastify + Prisma/PostgreSQL : auth, accès, modules, stockage |
+| `apps/web`        | Client web Next.js, installable en PWA                           |
+| `apps/mobile`     | Applications iOS et Android (Expo)                               |
+| `packages/core`   | Domaine partagé : fonctionnalités, offres, schémas, règles       |
+| `packages/client` | Client partagé : copie locale, hors ligne, synchronisation       |
 
 Prérequis : Node.js 22+, pnpm 10, Docker.
 
@@ -60,5 +61,11 @@ pnpm db:migrate               # migrations
 pnpm db:seed                  # catalogue sourcé + données fictives de développement
 pnpm dev                      # API :4000, web :3000, Expo
 ```
+
+Notifications de la PWA : renseigner `VAPID_PUBLIC_KEY` et `VAPID_PRIVATE_KEY` dans `.env`
+(`npx web-push generate-vapid-keys`). Sur un téléphone, `EXPO_PUBLIC_API_URL` doit contenir
+l'adresse de l'ordinateur sur le réseau local, pas `localhost`. Les notifications à distance sur
+iOS et Android demandent un projet EAS (`extra.eas.projectId` dans `apps/mobile/app.json`) et des
+clés APNs et FCM ; les rappels locaux fonctionnent sans.
 
 Vérifications : `pnpm typecheck`, `pnpm test`, `pnpm build`, `pnpm format:check`.

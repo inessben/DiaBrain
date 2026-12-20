@@ -27,4 +27,10 @@ describe('mises à jour partielles', () => {
   it('ne renvoie que les champs envoyés (pas de valeur par défaut injectée)', () => {
     expect(parsePatch(supplyItemSchema, { quantity: 4 })).toEqual({ quantity: 4 });
   });
+
+  it('null efface un champ facultatif, mais reste refusé pour un champ obligatoire', () => {
+    expect(parsePatch(supplyItemSchema, { expiresAt: null })).toEqual({ expiresAt: null });
+    expect(() => parsePatch(supplyItemSchema, { name: null })).toThrow();
+    expect(() => parsePatch(supplyItemSchema, { lowStockThreshold: null })).toThrow();
+  });
 });

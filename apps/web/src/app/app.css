@@ -1,0 +1,565 @@
+/* Écrans de l'application (compte connecté). Jetons et composants de base : globals.css. */
+
+/* Présentation du module : pour les visiteurs. Connecté, l'écran de travail la remplace. */
+html[data-session='ready'] .presentation,
+html[data-session='expired'] .presentation--urgent {
+  display: none;
+}
+
+.screen {
+  display: grid;
+  gap: 24px;
+  justify-items: start;
+  align-content: start;
+  min-height: 60vh;
+  padding-block: clamp(28px, 5vw, 56px) clamp(48px, 7vw, 88px);
+}
+
+.screen > .panel,
+.screen > .rows,
+.screen > .columns,
+.screen > .empty,
+.screen > .notice,
+.screen > .urgent-card,
+.screen > .sync {
+  width: 100%;
+}
+
+.screen__head {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  align-items: flex-end;
+  gap: 16px 32px;
+  width: 100%;
+}
+
+.screen__subtitle {
+  font-size: 1.35rem;
+  font-weight: 800;
+  letter-spacing: -0.02em;
+  margin-bottom: 14px;
+}
+
+.columns {
+  display: grid;
+  grid-template-columns: minmax(0, 1.4fr) minmax(0, 1fr);
+  gap: 40px 56px;
+}
+
+/* ---------- État de la synchronisation ---------- */
+
+.sync {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  align-items: center;
+  gap: 4px 20px;
+  color: var(--ink-soft);
+  font-size: 0.98rem;
+  border-bottom: 1px solid var(--line);
+}
+
+.sync[data-problem] {
+  color: var(--ink);
+  font-weight: 700;
+}
+
+.link-button,
+.sync .text-link {
+  display: inline-flex;
+  align-items: center;
+  min-height: 44px;
+  padding: 0 4px;
+  border: 0;
+  background: none;
+  color: var(--blue);
+  font-weight: 700;
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+
+.link-button:hover {
+  text-decoration-thickness: 2px;
+}
+
+.link-button:active {
+  color: var(--blue-hover);
+}
+
+.link-button:disabled {
+  color: var(--ink-soft);
+}
+
+.button:disabled,
+.icon-button:disabled {
+  opacity: 0.55;
+}
+
+.button--quiet {
+  background: transparent;
+}
+
+.button--quiet:hover {
+  background: var(--tint);
+}
+
+.panel .button--quiet:hover {
+  background: var(--surface);
+}
+
+.button--quiet:active {
+  background: var(--tint-strong);
+}
+
+.button > .phone {
+  margin-left: 0.5em;
+}
+
+.panel > .check {
+  margin-block: 12px;
+}
+
+/* ---------- Listes ---------- */
+
+.rows {
+  list-style: none;
+  padding: 0;
+  border-top: 2px solid var(--ink);
+}
+
+.row {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  gap: 8px 20px;
+  align-items: center;
+  padding: 18px 4px;
+  border-bottom: 1px solid var(--line);
+}
+
+.row--link {
+  min-height: 60px;
+  text-decoration: none;
+}
+
+.row--link:hover {
+  background: var(--tint);
+}
+
+.row--link:active {
+  background: var(--tint-strong);
+}
+
+.row__name {
+  font-size: 1.15rem;
+  font-weight: 800;
+  letter-spacing: -0.01em;
+  line-height: 1.25;
+}
+
+.row__meta {
+  color: var(--ink-soft);
+  font-size: 0.98rem;
+}
+
+.row__actions {
+  grid-column: 1 / -1;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 10px;
+}
+
+.panel > .row__meta + .rows,
+.panel > .row__meta + .row__actions,
+.panel > .rows + .row__actions,
+.panel > .rows + .row__meta {
+  margin-top: 14px;
+}
+
+.row__form,
+.row > .bag-items {
+  grid-column: 1 / -1;
+}
+
+.tags {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.tag {
+  display: inline-block;
+  padding: 3px 10px;
+  border: 2px solid currentColor;
+  border-radius: var(--radius-s);
+  font-weight: 700;
+  font-size: 0.9rem;
+  white-space: nowrap;
+}
+
+.tag--urgent {
+  color: var(--urgent-text);
+}
+
+.tag--soon {
+  color: var(--plus);
+}
+
+.tag--ok,
+.tag--info {
+  color: var(--blue);
+}
+
+.stepper {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.stepper__value {
+  min-width: 2.2ch;
+  text-align: center;
+  font-size: 1.5rem;
+  font-weight: 800;
+  font-variant-numeric: tabular-nums;
+}
+
+.icon-button--line {
+  border-color: var(--line);
+  font-size: 1.5rem;
+  font-weight: 700;
+  line-height: 1;
+}
+
+.bag-items,
+.checklist,
+.refusals {
+  list-style: none;
+  padding: 0;
+}
+
+.bag-items li {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 16px;
+  min-height: 44px;
+}
+
+.checklist {
+  margin-block: 12px;
+}
+
+.confirm {
+  display: inline-flex;
+  flex-wrap: wrap;
+  gap: 10px;
+}
+
+.count {
+  margin-left: 8px;
+  padding: 0 8px;
+  border-radius: var(--radius-s);
+  background: var(--blue);
+  color: var(--on-blue);
+  font-size: 0.9rem;
+  font-variant-numeric: tabular-nums;
+}
+
+/* ---------- Formulaires ---------- */
+
+.form {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 260px), 1fr));
+  gap: 18px 24px;
+  width: 100%;
+}
+
+.form > .notice,
+.form > .check,
+.form__actions,
+.fieldset {
+  grid-column: 1 / -1;
+}
+
+.form__actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 12px;
+}
+
+.form--narrow .form {
+  grid-template-columns: 1fr;
+  max-width: 460px;
+}
+
+.fieldset {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 200px), 1fr));
+  gap: 8px 20px;
+  min-width: 0;
+  margin: 12px 0 0;
+  padding: 16px 0 0;
+  border: 0;
+  border-top: 1px solid var(--line);
+}
+
+.fieldset legend {
+  float: left;
+  grid-column: 1 / -1;
+  padding: 0;
+  font-weight: 800;
+}
+
+.field {
+  display: grid;
+  gap: 6px;
+  align-content: start;
+  min-width: 0;
+}
+
+.field label {
+  font-weight: 700;
+}
+
+/* 16 px au moins : en dessous, Safari zoome sur le champ. */
+.field input,
+.field select,
+.field textarea {
+  width: 100%;
+  min-height: 50px;
+  padding: 10px 14px;
+  font: inherit;
+  color: var(--ink);
+  background: var(--surface);
+  border: 2px solid var(--ink-soft);
+  border-radius: var(--radius-s);
+}
+
+.field input:hover,
+.field select:hover,
+.field textarea:hover {
+  border-color: var(--ink);
+}
+
+.field__hint {
+  color: var(--ink-soft);
+  font-size: 0.95rem;
+}
+
+.check {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  min-height: 52px;
+  cursor: pointer;
+}
+
+.check:has(strong) {
+  align-items: flex-start;
+}
+
+.check input {
+  flex: none;
+  width: 26px;
+  height: 26px;
+  accent-color: var(--blue);
+}
+
+/* ---------- Messages ---------- */
+
+.notice {
+  padding: 16px 20px;
+  border-radius: var(--radius-s);
+  background: var(--tint);
+}
+
+.panel .notice {
+  background: var(--surface);
+}
+
+.notice--error {
+  border: 2px solid var(--urgent-text);
+  background: var(--surface);
+}
+
+.notice__title {
+  font-size: 1.1rem;
+  font-weight: 800;
+}
+
+.refusals li {
+  display: grid;
+  gap: 10px;
+  padding-top: 14px;
+}
+
+.empty {
+  padding-block: 24px;
+  color: var(--ink-soft);
+  max-width: 52ch;
+}
+
+.empty__title {
+  font-size: 1.35rem;
+  font-weight: 800;
+  color: var(--ink);
+}
+
+/* ---------- Carte d'urgence : le seul bloc sombre, comme sur l'accueil ---------- */
+
+.urgent-card {
+  display: grid;
+  gap: 18px;
+  padding: clamp(24px, 5vw, 56px);
+  border-radius: var(--radius-l);
+  background: var(--night);
+  color: var(--on-night);
+}
+
+.urgent-card .dot {
+  color: var(--night-accent);
+}
+
+.urgent-card__name {
+  font-size: clamp(2rem, 6vw, 3.6rem);
+  font-weight: 800;
+  letter-spacing: -0.03em;
+  line-height: 1.02;
+}
+
+.urgent-card__condition {
+  font-size: 1.4rem;
+  font-weight: 700;
+}
+
+.urgent-card__text {
+  font-size: 1.2rem;
+  white-space: pre-line;
+  max-width: 60ch;
+}
+
+.urgent-card__contacts {
+  list-style: none;
+  padding: 0;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 12px;
+}
+
+.urgent-card__contacts .button {
+  min-height: 56px;
+  padding-block: 10px;
+}
+
+.phone {
+  white-space: nowrap;
+}
+
+.urgent-card dl {
+  display: grid;
+  gap: 14px;
+  margin: 0;
+}
+
+.urgent-card dt {
+  color: var(--on-night-soft);
+}
+
+.urgent-card dd {
+  margin: 0;
+  font-size: 1.15rem;
+  font-weight: 700;
+}
+
+.urgent-card :focus-visible {
+  outline-color: var(--on-night);
+}
+
+/* ---------- Navigation ---------- */
+
+.site-nav [aria-current='page'] {
+  background: var(--tint);
+}
+
+.site-header[data-app] .site-nav a {
+  padding-inline: 11px;
+}
+
+/* Huit liens ne tiennent pas à côté du logotype : ils passent sur une seconde ligne. */
+@media (min-width: 861px) and (max-width: 1279px) {
+  .site-header[data-app] .site-header__inner {
+    flex-wrap: wrap;
+    row-gap: 4px;
+  }
+
+  .site-header[data-app] .site-nav {
+    order: 3;
+    flex-basis: 100%;
+    margin-left: -11px;
+  }
+
+  .site-header[data-app] .site-header__actions {
+    margin-left: auto;
+  }
+}
+
+/* Barre du bas : téléphone seulement. */
+.tab-bar {
+  display: none;
+}
+
+@media (max-width: 860px) {
+  .columns {
+    grid-template-columns: 1fr;
+  }
+
+  .tab-bar {
+    display: block;
+    position: fixed;
+    inset: auto 0 0;
+    z-index: 40;
+    background: var(--surface);
+    border-top: 2px solid var(--line);
+    padding-bottom: env(safe-area-inset-bottom);
+  }
+
+  .tab-bar ul {
+    display: grid;
+    grid-template-columns: repeat(5, minmax(0, 1fr));
+    list-style: none;
+    padding: 0;
+  }
+
+  .tab-bar a {
+    display: grid;
+    place-items: center;
+    min-height: 58px;
+    border-top: 4px solid transparent;
+    font-weight: 700;
+    font-size: 0.9rem;
+    text-decoration: none;
+    color: var(--ink-soft);
+  }
+
+  .tab-bar a:active {
+    background: var(--tint);
+  }
+
+  .tab-bar a[aria-current] {
+    color: var(--blue);
+    border-top-color: var(--blue);
+  }
+
+  body:has(.tab-bar) {
+    padding-bottom: calc(62px + env(safe-area-inset-bottom));
+  }
+}
+
+@media (max-width: 420px) {
+  .row__actions .button,
+  .form__actions .button {
+    flex: 1 1 auto;
+  }
+}

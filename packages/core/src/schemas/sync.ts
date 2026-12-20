@@ -47,6 +47,19 @@ export const pushDeviceSchema = z.discriminatedUnion('platform', [
 ]);
 export type PushDeviceInput = z.infer<typeof pushDeviceSchema>;
 
+/**
+ * Rappels programmés sur le téléphone : version (`updatedAt`) de chacun, jusqu'à `until`.
+ * L'API n'envoie pas de push à cet appareil pour une occurrence qu'il fait déjà sonner ; un
+ * rappel modifié ailleurs change de version et repasse donc par le push.
+ */
+export const localRemindersSchema = z.object({
+  until: z.coerce.date(),
+  reminders: z
+    .record(z.string().max(64), z.string().max(40))
+    .refine((r) => Object.keys(r).length <= 1000, 'Trop de rappels.'),
+});
+export type LocalRemindersInput = z.infer<typeof localRemindersSchema>;
+
 export const notificationPreferencesSchema = z.object({
   muted: z.array(z.enum(NOTIFICATION_CATEGORIES)).max(NOTIFICATION_CATEGORIES.length),
 });

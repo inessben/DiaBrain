@@ -10,6 +10,9 @@ out/
 *.tsbuildinfo
 next-env.d.ts
 
+# Service worker compilé (apps/web/scripts/build-sw.mjs)
+apps/web/public/sw.js
+
 # Environnement (secrets)
 .env
 .env.*

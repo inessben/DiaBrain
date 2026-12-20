@@ -11,11 +11,12 @@ apps/
   mobile/   Expo + Expo Router : applications iOS et Android
 packages/
   core/     Domaine partagé : fonctionnalités, offres, schémas zod, règles métier
+  client/   Client partagé : copie locale, écritures hors ligne, synchronisation
 docker/     Services locaux (init Postgres, stockage S3 local)
 docs/       Architecture, environnements
 ```
 
-Les trois clients importent `@diabrain/core`. Le serveur et les appareils partagent donc le même
+Les clients importent `@diabrain/core` et `@diabrain/client`. Le serveur et les appareils partagent donc le même
 catalogue de fonctionnalités, les mêmes schémas de validation et les mêmes règles (stocks,
 Ready Check, DiaTravel).
 
@@ -456,6 +457,44 @@ d'idempotence réutilisée, 429 trop de requêtes.
 stocke le format Prisma (`PUMP_CONSUMABLE`). La conversion se fait dans les services
 (`lib/enums.ts`).
 
+## Clients (web, PWA, iOS, Android)
+
+`packages/client` porte toute la logique ; chaque application ne fournit que sa plateforme
+(`Platform` : stockage, secrets, verrou, réseau) et ses écrans.
+
+| Environnement | Stockage                         | Session            | Envoi application fermée             |
+| ------------- | -------------------------------- | ------------------ | ------------------------------------ |
+| Web et PWA    | IndexedDB, partagé entre onglets | IndexedDB          | Background Sync (Chromium seulement) |
+| iOS, Android  | SQLite                           | Trousseau/Keystore | Tâche de fond, quand le système veut |
+
+**Hors ligne.** L'écran affiche la dernière copie reçue plus les écritures en attente. Chaque
+écriture garde la même `Idempotency-Key` d'un essai à l'autre : une réponse perdue ne compte pas
+deux fois. Un objet créé hors ligne porte un identifiant `local-…`, remplacé à l'envoi. Une
+écriture refusée reste visible, à renvoyer ou à abandonner. Au-delà de 23 h d'incertitude, une
+écriture non répétable (mouvement de stock) est soumise à l'utilisateur.
+
+**Demandent une connexion** : compte, ouverture et envoi de documents, remplissage d'un sac depuis
+le stock, préparation d'un voyage.
+
+**Session révoquée.** L'appareil efface sa copie, sauf la carte d'urgence et les écritures non
+envoyées, qui partent si le même compte se reconnecte.
+
+**Rappels.** Le téléphone programme lui-même les rappels des 14 prochains jours (50 au plus) et
+les déclare à l'API (`PUT /v1/me/push-devices/:id/local-reminders`), qui ne les notifie pas une
+seconde fois. Le navigateur, lui, dépend du push : pas de rappel sans réseau. Par défaut, le titre
+du rappel n'apparaît pas dans la notification.
+
+**Service worker** (`apps/web/src/sw`, compilé dans `public/sw.js` par `scripts/build-sw.mjs`) :
+pages disponibles hors ligne, Background Sync, notifications. L'API n'est jamais mise en cache.
+
+Limites connues :
+
+- deux appareils modifient le même champ hors ligne : la dernière écriture reçue l'emporte (les
+  mouvements de stock, eux, s'additionnent) ;
+- Android peut décaler un rappel de quelques minutes pour économiser la batterie ;
+- un appareil déconnecté à distance peut recevoir encore des notifications génériques ;
+- sur iOS, une PWA doit être ajoutée à l'écran d'accueil pour recevoir des notifications.
+
 ## Sécurité
 
 | Sujet            | Mesure                                                                                                                                                                                                                    |
@@ -484,13 +523,13 @@ stocke le format Prisma (`PUMP_CONSUMABLE`). La conversion se fait dans les serv
 - **Confidentialité.** En production, les données de santé sont hébergées chez un hébergeur HDS
   et chiffrées au repos (base et stockage objet). Le partage DiaCircle est explicite, fait
   fonctionnalité par fonctionnalité, et révocable.
-- **Fiabilité hors ligne.** Le service worker de la PWA met en cache la carte d'urgence
-  (`apps/web/public/sw.js`). Le mobile devra la stocker localement.
+- **Fiabilité hors ligne.** Les données du compte, carte d'urgence comprise, sont copiées sur
+  chaque appareil ; les saisies y sont enregistrées avant d'être envoyées (voir « Clients »).
 
 ## Prochaines étapes
 
-1. Clients : file d'écritures hors ligne (Idempotency-Key, `retryDelayMs`), application de
-   `/v1/sync/changes`, service worker de la PWA qui lit `/v1/notifications` sur signal push.
+1. Écrans manquants sur web et mobile : analyse de documents, historique, proches, mode parent,
+   catalogue matériel. Leur page les présente comme « en construction ».
 2. Rappels : récurrences calculées en UTC ; prendre en compte le fuseau horaire du profil
    (`User.timezone`) dans `core/recurrence` puis dans `ReminderNotifier`.
 3. Push : exploiter les accusés différés d'Expo (receipts) ; supervision de l'outbox
@@ -502,4 +541,7 @@ stocke le format Prisma (`PUMP_CONSUMABLE`). La conversion se fait dans les serv
 6. Adaptateurs de paiement (App Store Server Notifications v2, Google RTDN, Stripe) vers
    `POST /v1/billing/events`, et prix affichés depuis les boutiques. Changement d'adresse
    e-mail (avec revérification).
-7. Clients web et mobile : client API typé sur ces routes. L'interface viendra ensuite.
+7. Mobile : projet EAS, clés FCM et APNs, puis essais sur de vrais téléphones et publication
+   dans les boutiques.
+8. Session web : les jetons sont dans IndexedDB, lisibles par un script injecté. Étudier un
+   cookie `HttpOnly` et une politique CSP stricte avant la production.

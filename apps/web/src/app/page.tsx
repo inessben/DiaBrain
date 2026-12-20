@@ -17,22 +17,24 @@ export default function HomePage() {
   return (
     <>
       <section className="hero container">
-        <p className="kicker">Pour les personnes vivant avec un diabète de type 1, et leurs proches</p>
+        <p className="kicker">
+          Pour les personnes vivant avec un diabète de type 1, et leurs proches
+        </p>
         <h1 className="display">
           Moins de choses à garder en tête<span className="dot">.</span>
         </h1>
         <div className="hero__aside">
           <p className="lead">
-            DiaBrain s&apos;occupe de l&apos;organisation que le diabète de type 1 impose : le sac
-            à vérifier avant de sortir, le stock qui baisse, l&apos;ordonnance à renouveler, la
-            carte à montrer aux secours.
+            DiaBrain s&apos;occupe de l&apos;organisation que le diabète de type 1 impose : le sac à
+            vérifier avant de sortir, le stock qui baisse, l&apos;ordonnance à renouveler, la carte
+            à montrer aux secours.
           </p>
           <div className="actions">
-            <Link href="#modules" className="button button--primary">
-              Voir les modules
+            <Link href="/inscription" className="button button--primary">
+              Créer un compte
             </Link>
-            <Link href="#parcours" className="button button--quiet">
-              Comment ils s&apos;enchaînent
+            <Link href="#modules" className="button button--quiet">
+              Voir les modules
             </Link>
           </div>
         </div>

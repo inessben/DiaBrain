@@ -35,6 +35,7 @@
     "zod": "^4"
   },
   "devDependencies": {
+    "@diabrain/client": "workspace:^",
     "@types/node": "^22",
     "dotenv-cli": "^11.1.0",
     "prisma": "^6",

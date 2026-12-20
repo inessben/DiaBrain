@@ -11,7 +11,13 @@ function currentTheme(): Theme {
 }
 
 /** Bascule clair / sombre. Sans choix enregistré, le thème suit le réglage du système. */
-export function ThemeToggle({ withLabel = false, className = '' }: { withLabel?: boolean; className?: string }) {
+export function ThemeToggle({
+  withLabel = false,
+  className = '',
+}: {
+  withLabel?: boolean;
+  className?: string;
+}) {
   const [theme, setTheme] = useState<Theme | null>(null);
 
   useEffect(() => {
@@ -49,10 +55,7 @@ export function ThemeToggle({ withLabel = false, className = '' }: { withLabel?:
       <span className={withLabel ? undefined : 'visually-hidden'}>Thème sombre</span>
       <svg viewBox="0 0 24 24" width="22" height="22" aria-hidden="true">
         {dark ? (
-          <path
-            d="M20 14.5A8 8 0 0 1 9.5 4a8 8 0 1 0 10.5 10.5Z"
-            fill="currentColor"
-          />
+          <path d="M20 14.5A8 8 0 0 1 9.5 4a8 8 0 1 0 10.5 10.5Z" fill="currentColor" />
         ) : (
           <g stroke="currentColor" strokeWidth="2" strokeLinecap="round" fill="none">
             <circle cx="12" cy="12" r="4.2" />

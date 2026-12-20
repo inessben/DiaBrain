@@ -1,14 +1,19 @@
 import { PLAN_LABELS, findFeatureByPath, getFeature } from '@diabrain/core';
-import { Link, Stack, useLocalSearchParams } from 'expo-router';
-import { Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
+import { hasScreen } from '@diabrain/client';
+import { Stack, useLocalSearchParams } from 'expo-router';
+import { ScrollView, StyleSheet, Text, View } from 'react-native';
+import { ModuleScreen } from '../components/screens';
+import { LinkButton, LinkPressable } from '../components/ui';
+import { useDiaBrain } from '../lib/diabrain';
 import { usePalette, type Palette } from '../theme';
 
-/** Écran de module : ce qu'il fait et les modules reliés. L'écran interactif viendra ici. */
+/** Module : écran de travail une fois connecté, présentation sinon. */
 export default function FeatureScreen() {
   const { slug } = useLocalSearchParams<{ slug: string[] }>();
   const feature = findFeatureByPath(`/${([] as string[]).concat(slug ?? []).join('/')}`);
   const { colors } = usePalette();
   const s = styles(colors);
+  const { status } = useDiaBrain();
 
   if (!feature) {
     return (
@@ -17,15 +22,26 @@ export default function FeatureScreen() {
         <Text style={s.title} accessibilityRole="header">
           Cette page n&apos;existe pas<Text style={s.dot}>.</Text>
         </Text>
-        <Link href="/" asChild>
-          <Pressable
-            accessibilityRole="link"
-            style={({ pressed }) => [s.button, pressed && s.buttonPressed]}
-          >
-            <Text style={s.buttonText}>Revenir à la liste des modules</Text>
-          </Pressable>
-        </Link>
+        <LinkPressable
+          href="/"
+
+          style={({ pressed }) => [s.button, pressed && s.buttonPressed]}
+        >
+          <Text style={s.buttonText}>Revenir à la liste des modules</Text>
+        </LinkPressable>
       </View>
+    );
+  }
+
+  // Session expirée : la carte d'urgence reste lisible sur ce téléphone.
+  const signedIn = status === 'ready' || (status === 'expired' && feature.id === 'emergency-card');
+  const screen = hasScreen(feature.id) ? feature.id : null;
+  if (screen && signedIn) {
+    return (
+      <>
+        <Stack.Screen options={{ title: '' }} />
+        <ModuleScreen id={screen} />
+      </>
     );
   }
 
@@ -58,12 +74,21 @@ export default function FeatureScreen() {
           </View>
         ))}
         <View style={s.status} accessibilityRole="summary">
-          <Text style={s.statusLabel}>Écran en construction</Text>
+          <Text style={s.statusLabel}>
+            {screen ? 'Avec votre compte' : 'Écran en construction'}
+          </Text>
           <Text style={s.statusText}>
-            Le fonctionnement de ce module est prêt côté serveur. Son écran sera affiché ici dès
-            qu&apos;il sera terminé.
+            {screen
+              ? 'Ce module fonctionne sur ordinateur et sur téléphone, avec les mêmes données. Vos saisies sont gardées sur le téléphone quand le réseau manque.'
+              : "Le fonctionnement de ce module est prêt côté serveur. Son écran sera affiché ici dès qu'il sera terminé."}
           </Text>
         </View>
+        {screen && status === 'signed-out' && (
+          <>
+            <LinkButton label="Créer un compte" href="/inscription" kind="primary" />
+            <LinkButton label="Se connecter" href="/connexion" />
+          </>
+        )}
       </View>
 
       {feature.related.length > 0 && (
@@ -75,18 +100,14 @@ export default function FeatureScreen() {
             {feature.related.map((id) => {
               const r = getFeature(id);
               return (
-                <Link
+                <LinkPressable
                   key={id}
                   href={{ pathname: '/[...slug]', params: { slug: r.path.slice(1).split('/') } }}
-                  asChild
+
+                  style={({ pressed }) => [s.chip, pressed && s.chipPressed]}
                 >
-                  <Pressable
-                    accessibilityRole="link"
-                    style={({ pressed }) => [s.chip, pressed && s.chipPressed]}
-                  >
-                    <Text style={s.chipText}>{r.name}</Text>
-                  </Pressable>
-                </Link>
+                  <Text style={s.chipText}>{r.name}</Text>
+                </LinkPressable>
               );
             })}
           </View>
@@ -121,7 +142,13 @@ const styles = (c: Palette) =>
     },
     tagPlus: { color: c.plus, borderColor: c.plus },
     panel: { padding: 20, borderRadius: 20, backgroundColor: c.tint, gap: 12 },
-    panelTitle: { fontSize: 24, fontWeight: '800', letterSpacing: -0.6, color: c.ink, marginBottom: 4 },
+    panelTitle: {
+      fontSize: 24,
+      fontWeight: '800',
+      letterSpacing: -0.6,
+      color: c.ink,
+      marginBottom: 4,
+    },
     tick: { flexDirection: 'row', gap: 12, alignItems: 'flex-start' },
     tickDot: { width: 10, height: 10, borderRadius: 5, marginTop: 7, backgroundColor: c.accent },
     tickText: { flex: 1, fontSize: 16, lineHeight: 23, color: c.ink },

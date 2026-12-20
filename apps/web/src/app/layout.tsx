@@ -2,9 +2,10 @@ import type { Metadata, Viewport } from 'next';
 import { Atkinson_Hyperlegible_Next } from 'next/font/google';
 import type { ReactNode } from 'react';
 import './globals.css';
+import './app.css';
 import { SiteFooter } from '@/components/site-footer';
 import { SiteHeader } from '@/components/site-header';
-import { ServiceWorkerRegister } from './sw-register';
+import { Runtime, TabBar } from '@/components/app/runtime';
 
 // Police conçue pour les personnes malvoyantes : chiffres et lettres proches bien distincts.
 const sans = Atkinson_Hyperlegible_Next({
@@ -20,23 +21,27 @@ export const metadata: Metadata = {
   title: { default: 'DiaBrain', template: '%s · DiaBrain' },
   description: "L'assistant du quotidien pour les personnes vivant avec un diabète de type 1.",
   applicationName: 'DiaBrain',
+  appleWebApp: { capable: true, title: 'DiaBrain', statusBarStyle: 'default' },
+  icons: { icon: '/icon.svg', apple: '/apple-touch-icon.png' },
 };
 
 export const viewport: Viewport = {
+  // Plein écran sur iPhone : la barre du bas tient compte de la zone de geste.
+  viewportFit: 'cover',
   themeColor: [
     { media: '(prefers-color-scheme: light)', color: '#f4f7fb' },
     { media: '(prefers-color-scheme: dark)', color: '#0a1422' },
   ],
 };
 
-/** Applique le thème choisi avant le premier affichage, pour éviter un flash de l'autre thème. */
-const themeScript = `try{var t=localStorage.getItem('diabrain-theme');if(t==='light'||t==='dark')document.documentElement.dataset.theme=t}catch(e){}`;
+/** Thème et session connus avant le premier affichage : aucun flash de thème ni de présentation. */
+const bootScript = `try{var d=document.documentElement.dataset,t=localStorage.getItem('diabrain-theme'),s=localStorage.getItem('diabrain-session');if(t==='light'||t==='dark')d.theme=t;if(s)d.session=s}catch(e){}`;
 
 export default function RootLayout({ children }: { children: ReactNode }) {
   return (
     <html lang="fr" className={sans.variable} suppressHydrationWarning>
       <head>
-        <script dangerouslySetInnerHTML={{ __html: themeScript }} />
+        <script dangerouslySetInnerHTML={{ __html: bootScript }} />
       </head>
       <body>
         <a className="skip-link" href="#contenu">
@@ -47,7 +52,8 @@ export default function RootLayout({ children }: { children: ReactNode }) {
           {children}
         </main>
         <SiteFooter />
-        <ServiceWorkerRegister />
+        <TabBar />
+        <Runtime />
       </body>
     </html>
   );

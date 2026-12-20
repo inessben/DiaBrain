@@ -1,5 +1,6 @@
 import {
   idSchema,
+  localRemindersSchema,
   notificationListSchema,
   notificationPreferencesSchema,
   pushDeviceSchema,
@@ -43,6 +44,15 @@ export async function notificationRoutes(app: FastifyInstance) {
   app.post('/me/push-devices', async (req, reply) => {
     reply.status(201);
     return notifications.registerDevice(req.user.sub, pushDeviceSchema.parse(req.body));
+  });
+
+  app.put('/me/push-devices/:id/local-reminders', async (req, reply) => {
+    await notifications.setLocalReminders(
+      req.user.sub,
+      idParams.parse(req.params).id,
+      localRemindersSchema.parse(req.body),
+    );
+    reply.status(204);
   });
 
   app.delete('/me/push-devices/:id', async (req, reply) => {

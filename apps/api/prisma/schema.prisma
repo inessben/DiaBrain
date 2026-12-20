@@ -872,6 +872,10 @@ model PushDevice {
   /// Désactivé par le fournisseur (jeton expiré) ou après trop d'échecs.
   disabledAt   DateTime?
   failureCount Int                    @default(0)
+  /// Rappels que le téléphone fait sonner lui-même (hors ligne compris) : identifiant →
+  /// version (`updatedAt`), jusqu'à `localUntil`. Pas de push en double pour ceux-là.
+  localReminders Json?
+  localUntil     DateTime?
   deliveries   NotificationDelivery[]
 
   @@index([userId])

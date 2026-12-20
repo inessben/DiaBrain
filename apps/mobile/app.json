@@ -4,11 +4,41 @@
     "slug": "diabrain",
     "scheme": "diabrain",
     "version": "0.1.0",
-    "orientation": "portrait",
+    "orientation": "default",
     "userInterfaceStyle": "automatic",
-    "ios": { "bundleIdentifier": "app.diabrain", "supportsTablet": true },
-    "android": { "package": "app.diabrain" },
-    "plugins": ["expo-router"],
+    "icon": "./assets/icon.png",
+    "ios": {
+      "bundleIdentifier": "app.diabrain",
+      "supportsTablet": true,
+      "infoPlist": {
+        "CFBundleDevelopmentRegion": "fr",
+        "ITSAppUsesNonExemptEncryption": false
+      }
+    },
+    "android": {
+      "package": "app.diabrain",
+      "allowBackup": false,
+      "adaptiveIcon": {
+        "foregroundImage": "./assets/adaptive-icon.png",
+        "backgroundColor": "#1f48c7"
+      }
+    },
+    "plugins": [
+      "expo-router",
+      "expo-sqlite",
+      ["expo-secure-store", { "configureAndroidBackup": false, "faceIDPermission": false }],
+      "expo-background-task",
+      "@react-native-community/datetimepicker",
+      ["expo-notifications", { "icon": "./assets/notification-icon.png", "color": "#1f48c7" }],
+      [
+        "expo-image-picker",
+        {
+          "photosPermission": false,
+          "microphonePermission": false,
+          "cameraPermission": "DiaBrain utilise l'appareil photo pour ajouter un document à votre coffre-fort."
+        }
+      ]
+    ],
     "experiments": { "typedRoutes": true }
   }
 }

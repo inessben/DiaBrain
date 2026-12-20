@@ -1,5 +1,6 @@
 import {
   NOTIFICATION_CATEGORIES,
+  type LocalRemindersInput,
   type NotificationCategory,
   type NotificationPreferencesInput,
   type PushDeviceInput,
@@ -24,6 +25,8 @@ export interface NotifyInput {
   data?: Record<string, string>;
   /** Une notification par clé, même si la source la redemande (relance, rattrapage). */
   dedupeKey: string;
+  /** Occurrence d'un rappel : pas de push vers un téléphone qui la fait sonner lui-même. */
+  occurrence?: { reminderId: string; version: string; at: Date };
 }
 
 const isUniqueViolation = (err: unknown) =>
@@ -48,10 +51,14 @@ export class NotificationService {
       where: { id: input.userId },
       select: {
         notificationMuted: true,
-        pushDevices: { where: { disabledAt: null }, select: { id: true } },
+        pushDevices: {
+          where: { disabledAt: null },
+          select: { id: true, localReminders: true, localUntil: true },
+        },
       },
     });
     if (!user) return false;
+    const devices = user.pushDevices.filter((d) => !ringsLocally(d, input.occurrence));
     try {
       await this.db.notification.create({
         data: {
@@ -65,8 +72,8 @@ export class NotificationService {
           dedupeKey: input.dedupeKey,
           // Catégorie coupée : la notification reste dans la boîte, sans envoi push.
           ...(!user.notificationMuted.includes(input.category) &&
-            user.pushDevices.length > 0 && {
-              deliveries: { create: user.pushDevices.map((d) => ({ deviceId: d.id })) },
+            devices.length > 0 && {
+              deliveries: { create: devices.map((d) => ({ deviceId: d.id })) },
             }),
         },
       });
@@ -173,6 +180,9 @@ export class NotificationService {
         tokenSealed,
         label: input.label,
         lastSeenAt: new Date(),
+        // Autre compte ou réinstallation : l'appareil redira ce qu'il a programmé.
+        localReminders: Prisma.DbNull,
+        localUntil: null,
         disabledAt: null,
         failureCount: 0,
       },
@@ -188,10 +198,29 @@ export class NotificationService {
     return devices.map(presentDevice);
   }
 
+  /** Remplace la liste des rappels programmés sur l'appareil. */
+  async setLocalReminders(userId: string, id: string, input: LocalRemindersInput) {
+    const { count } = await this.db.pushDevice.updateMany({
+      where: { id, userId },
+      data: { localReminders: input.reminders, localUntil: input.until, lastSeenAt: new Date() },
+    });
+    if (count === 0) throw notFound();
+  }
+
   async removeDevice(userId: string, id: string) {
     const { count } = await this.db.pushDevice.deleteMany({ where: { id, userId } });
     if (count === 0) throw notFound();
   }
+}
+
+/** Vrai si l'appareil a programmé cette occurrence, dans la version actuelle du rappel. */
+function ringsLocally(
+  device: { localReminders: Prisma.JsonValue; localUntil: Date | null },
+  occurrence: NotifyInput['occurrence'],
+): boolean {
+  if (!occurrence || !device.localUntil || occurrence.at > device.localUntil) return false;
+  const versions = (device.localReminders ?? {}) as Record<string, string>;
+  return versions[occurrence.reminderId] === occurrence.version;
 }
 
 /** Le jeton (chiffré) ne sort jamais de l'API. */

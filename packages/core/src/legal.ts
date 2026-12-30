@@ -1,4 +1,5 @@
 import { VAULT_MAX_FILE_BYTES } from './schemas/vault.js';
+import { MIN_ACCOUNT_AGE, RETENTION } from './retention.js';
 import { MEDICAL_DISCLAIMER } from './safety.js';
 import { TERMS_VERSION } from './schemas/auth.js';
 
@@ -161,11 +162,11 @@ export const LEGAL_DOCUMENTS: readonly LegalDocument[] = [
         title: 'Combien de temps',
         list: [
           "Compte, personnes suivies et documents : jusqu'à ce que vous les supprimiez.",
-          'Compte inactif : [À COMPLÉTER : durée avant suppression et message de prévenance].',
+          `Compte inactif : supprimé après ${RETENTION.inactiveAccountDays} jours sans activité. Un e-mail vous prévient au moins ${RETENTION.inactiveNoticeDays} jours avant ; il suffit d'ouvrir DiaBrain pour garder le compte. Ne sont pas concernés un abonnement DiaBrain+ en cours, ni un compte dont le lien d'urgence a servi pendant cette période.`,
           'Notifications lues : 180 jours.',
           'Connexion d’un appareil : 30 jours sans utilisation.',
           'E-mails mis en attente quand un envoi échoue : effacés au bout de 7 jours environ.',
-          'Trace des accès : [À COMPLÉTER : durée]. Après la suppression du compte, elle ne contient plus que des identifiants, sans nom ni adresse.',
+          `Trace des accès : ${RETENTION.auditDays} jours. Après la suppression du compte, elle ne contient plus que des identifiants, sans nom ni adresse.`,
           'Journaux techniques et adresse IP : [À COMPLÉTER : durée].',
           'Sauvegardes : [À COMPLÉTER : durée avant effacement].',
         ],
@@ -188,7 +189,7 @@ export const LEGAL_DOCUMENTS: readonly LegalDocument[] = [
         title: 'Enfants et proches aidés',
         text: [
           "Un parent ou un représentant légal peut suivre un enfant depuis son propre compte. En créant le profil d'une autre personne, vous confirmez avoir le droit de le faire et l'informer dans la mesure du possible.",
-          'Âge minimum pour créer son propre compte : [À COMPLÉTER : âge retenu ; en France, un mineur consent seul à partir de 15 ans].',
+          `Il faut avoir au moins ${MIN_ACCOUNT_AGE} ans pour créer son propre compte. Avant cet âge, un parent ou un représentant légal crée le sien et y ajoute le profil de l'enfant.`,
         ],
       },
       {
@@ -234,7 +235,7 @@ export const LEGAL_DOCUMENTS: readonly LegalDocument[] = [
         list: [
           'Donnez une adresse e-mail valide et gardez votre mot de passe pour vous.',
           'Déconnectez depuis les réglages un appareil perdu ou volé, puis changez votre mot de passe.',
-          'Âge minimum : [À COMPLÉTER : âge retenu, le même que dans la politique de confidentialité].',
+          `Il faut avoir au moins ${MIN_ACCOUNT_AGE} ans. Avant cet âge, un parent ou un représentant légal crée son compte et y ajoute le profil de l'enfant.`,
         ],
       },
       {
@@ -275,6 +276,7 @@ export const LEGAL_DOCUMENTS: readonly LegalDocument[] = [
         id: 'fin',
         title: 'Arrêter',
         text: [
+          `Un compte sans activité pendant ${RETENTION.inactiveAccountDays} jours est supprimé, après un e-mail envoyé au moins ${RETENTION.inactiveNoticeDays} jours avant.`,
           'Vous pouvez supprimer votre compte à tout moment depuis les réglages. La suppression est définitive : exportez vos données avant.',
           "Nous pouvons suspendre un compte qui met en danger le service ou d'autres personnes. Règles de préavis et de recours : [À COMPLÉTER : préavis, motifs et contact].",
           'Si DiaBrain devait fermer : [À COMPLÉTER : préavis et délai laissé pour exporter ses données].',

@@ -43,4 +43,12 @@ export class AuditService {
       },
     });
   }
+
+  /** Entretien : traces plus anciennes que la durée de conservation. */
+  async purge(olderThan: Date): Promise<number> {
+    const { count } = await this.db.auditLog.deleteMany({
+      where: { createdAt: { lt: olderThan } },
+    });
+    return count;
+  }
 }

@@ -20,49 +20,55 @@ enum Plan {
 
 /// Compte d'authentification. L'e-mail est stocké en minuscules.
 model User {
-  id                String            @id @default(cuid())
-  email             String            @unique
+  id                 String            @id @default(cuid())
+  email              String            @unique
   /// Empreinte scrypt (jamais le mot de passe en clair).
-  passwordHash      String
+  passwordHash       String
   /// Adresse prouvée (lien reçu par e-mail) : requise pour accepter un partage, une relation
   /// ou un transfert adressé à cet e-mail, et pour l'essai DiaBrain+.
-  emailVerifiedAt   DateTime?
-  passwordChangedAt DateTime?
+  emailVerifiedAt    DateTime?
+  passwordChangedAt  DateTime?
   /// Consentement au traitement des données de santé et version des conditions acceptées
   /// (copie de l'état courant de ConsentRecord, contrôlée à chaque requête) ; null : retiré.
-  termsAcceptedAt   DateTime?
-  termsVersion      String?
+  termsAcceptedAt    DateTime?
+  termsVersion       String?
   // Profil personnel du titulaire (pas de donnée de santé).
-  firstName         String?
-  lastName          String?
-  locale            String            @default("fr")
-  timezone          String            @default("Europe/Paris")
+  firstName          String?
+  lastName           String?
+  locale             String            @default("fr")
+  timezone           String            @default("Europe/Paris")
   /// Offre en cache, recalculée à chaque changement d'abonnement (SubscriptionService).
-  plan              Plan              @default(FREE)
+  plan               Plan              @default(FREE)
   /// Fin des droits DiaBrain+ (essai, période, grâce) ; null : sans échéance.
-  planExpiresAt     DateTime?
+  planExpiresAt      DateTime?
   /// Essai DiaBrain+ déjà utilisé (un seul par compte).
-  trialUsedAt       DateTime?
+  trialUsedAt        DateTime?
   /// Pays choisi (ISO 3166-1 alpha-2) : filtre le catalogue (disponibilités, compatibilités).
-  country           String?           @db.Char(2)
-  createdAt         DateTime          @default(now())
-  updatedAt         DateTime          @updatedAt
+  country            String?           @db.Char(2)
+  /// Dernière ouverture de session ou renouvellement (application ouverte, synchronisation).
+  lastActiveAt       DateTime          @default(now())
+  /// E-mail annonçant la suppression pour inactivité ; null : aucun en cours.
+  inactivityNoticeAt DateTime?
+  createdAt          DateTime          @default(now())
+  updatedAt          DateTime          @updatedAt
   // Bénéficiaires : soi-même, ses enfants (Mode parent) et des proches aidés.
-  profiles          Profile[]
-  circleShares      CircleMember[]    @relation("CircleMemberUser")
-  sessions          Session[]
-  authTokens        AuthToken[]
-  relationsSent     AccountRelation[] @relation("RelationRequester")
-  relationsReceived AccountRelation[] @relation("RelationAddressee")
-  transfersSent     ProfileTransfer[] @relation("TransferFrom")
-  transfersReceived ProfileTransfer[] @relation("TransferTo")
-  subscriptions     Subscription[]
-  usage             UsageCounter[]
+  profiles           Profile[]
+  circleShares       CircleMember[]    @relation("CircleMemberUser")
+  sessions           Session[]
+  authTokens         AuthToken[]
+  relationsSent      AccountRelation[] @relation("RelationRequester")
+  relationsReceived  AccountRelation[] @relation("RelationAddressee")
+  transfersSent      ProfileTransfer[] @relation("TransferFrom")
+  transfersReceived  ProfileTransfer[] @relation("TransferTo")
+  subscriptions      Subscription[]
+  usage              UsageCounter[]
   /// Catégories de notifications coupées par l'utilisateur (voir core NOTIFICATION_CATEGORIES).
-  notificationMuted String[]          @default([])
-  pushDevices       PushDevice[]
-  notifications     Notification[]
-  consents          ConsentRecord[]
+  notificationMuted  String[]          @default([])
+  pushDevices        PushDevice[]
+  notifications      Notification[]
+  consents           ConsentRecord[]
+
+  @@index([lastActiveAt])
 }
 
 /// Journal des consentements (RGPD) : chaque accord ou retrait est ajouté, jamais modifié.
@@ -135,6 +141,7 @@ model AuditLog {
 
   @@index([profileId, createdAt])
   @@index([actorId, createdAt])
+  @@index([createdAt])
 }
 
 enum BeneficiaryKind {
@@ -867,25 +874,25 @@ enum PushPlatform {
 /// Appareil qui reçoit les notifications push. Le jeton (ou l'abonnement Web Push) est
 /// chiffré (SecretBox) ; seule son empreinte sert à l'unicité.
 model PushDevice {
-  id           String                 @id @default(cuid())
-  userId       String
-  user         User                   @relation(fields: [userId], references: [id], onDelete: Cascade)
-  platform     PushPlatform
+  id             String                 @id @default(cuid())
+  userId         String
+  user           User                   @relation(fields: [userId], references: [id], onDelete: Cascade)
+  platform       PushPlatform
   /// Famille de sessions qui l'a inscrit : révoquer la session supprime l'inscription.
-  sessionId    String?
-  tokenHash    String                 @unique @db.Char(64)
-  tokenSealed  String
-  label        String?
-  createdAt    DateTime               @default(now())
-  lastSeenAt   DateTime               @default(now())
+  sessionId      String?
+  tokenHash      String                 @unique @db.Char(64)
+  tokenSealed    String
+  label          String?
+  createdAt      DateTime               @default(now())
+  lastSeenAt     DateTime               @default(now())
   /// Désactivé par le fournisseur (jeton expiré) ou après trop d'échecs.
-  disabledAt   DateTime?
-  failureCount Int                    @default(0)
+  disabledAt     DateTime?
+  failureCount   Int                    @default(0)
   /// Rappels que le téléphone fait sonner lui-même (hors ligne compris) : identifiant →
   /// version (`updatedAt`), jusqu'à `localUntil`. Pas de push en double pour ceux-là.
   localReminders Json?
   localUntil     DateTime?
-  deliveries   NotificationDelivery[]
+  deliveries     NotificationDelivery[]
 
   @@index([userId])
   @@index([sessionId])

@@ -8,7 +8,13 @@ import {
   formatMoment,
   type ConsentState,
 } from '@diabrain/client';
-import { CONSENTS, NOTIFICATION_CATEGORY_LABELS, type NotificationCategory } from '@diabrain/core';
+import {
+  CONSENTS,
+  MIN_AGE_HINT,
+  MIN_AGE_LABEL,
+  NOTIFICATION_CATEGORY_LABELS,
+  type NotificationCategory,
+} from '@diabrain/core';
 import { Redirect, router } from 'expo-router';
 import { useCallback, useEffect, useState, type ReactNode } from 'react';
 import { Alert, Linking, Text, View } from 'react-native';
@@ -122,6 +128,12 @@ export function RegisterScreen() {
           EMAIL,
           password(true),
           {
+            name: 'age',
+            label: `${MIN_AGE_LABEL} ${MIN_AGE_HINT}`,
+            type: 'switch',
+            initial: 'false',
+          },
+          {
             name: 'terms',
             label: "J'accepte l'enregistrement de mes données de santé (obligatoire)",
             type: 'switch',
@@ -136,6 +148,7 @@ export function RegisterScreen() {
         ]}
         submit="Créer mon compte"
         onSubmit={async (v) => {
+          if (v.age !== 'true') throw new Error(MIN_AGE_HINT);
           if (v.terms !== 'true')
             throw new Error('Votre accord sur les données de santé est nécessaire.');
           if (v.password!.length < 12)
@@ -145,6 +158,7 @@ export function RegisterScreen() {
             password: v.password!,
             firstName: v.firstName || undefined,
             acceptTerms: true,
+            oldEnough: true,
             productNews: v.news === 'true',
             timezone: Intl.DateTimeFormat().resolvedOptions().timeZone,
             locale: 'fr',

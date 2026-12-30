@@ -199,14 +199,15 @@ navigateurs (pas de requête vers une adresse arbitraire). Un jeton refusé (`De
 `pnpm --filter @diabrain/api worker` (production : `node dist/worker.js`, même image que
 l'API) ; en développement, `WORKER_IN_API=true` les exécute dans l'API.
 
-| Tâche         | Fréquence | Rôle                                                                                              |
-| ------------- | --------- | ------------------------------------------------------------------------------------------------- |
-| `outbox`      | 15 s      | Relance des abonnés en échec                                                                      |
-| `documents`   | 10 s      | Vérification des fichiers DiaVault                                                                |
-| `reminders`   | 1 min     | Rappels dus → notifications                                                                       |
-| `push`        | 10 s      | Envoi push et relances                                                                            |
-| `mail`        | 30 s      | Renvoi des e-mails en file (transport `brevo`)                                                    |
-| `maintenance` | 1 h       | Envois abandonnés, rétention (sync, outbox, idempotence, notifications, e-mails, sessions échues) |
+| Tâche               | Fréquence | Rôle                                                                                                              |
+| ------------------- | --------- | ----------------------------------------------------------------------------------------------------------------- |
+| `outbox`            | 15 s      | Relance des abonnés en échec                                                                                      |
+| `documents`         | 10 s      | Vérification des fichiers DiaVault                                                                                |
+| `reminders`         | 1 min     | Rappels dus → notifications                                                                                       |
+| `push`              | 10 s      | Envoi push et relances                                                                                            |
+| `mail`              | 30 s      | Renvoi des e-mails en file (transport `brevo`)                                                                    |
+| `maintenance`       | 1 h       | Envois abandonnés, rétention (sync, outbox, idempotence, notifications, e-mails, sessions échues, traces d'accès) |
+| `inactive-accounts` | 1 h       | Comptes inactifs : e-mail de prévenance, puis effacement (`RETENTION`)                                            |
 
 ### Catalogue matériel
 
@@ -355,6 +356,13 @@ sessions, consentements, notifications, appareils). Conservés : le journal d'au
 HDS, identifiants sans contenu, l'auteur n'est plus rattachable à personne) et le journal de
 synchronisation (identifiants seuls, il signale la suppression aux appareils des proches,
 purgé après `SYNC_RETENTION_DAYS`). Les e-mails en file, chiffrés, sont purgés après 7 jours.
+
+**Conservation.** Durées et âge minimum dans `packages/core/src/retention.ts`, repris par la
+politique de confidentialité. Un compte est inactif quand aucune session n'est ouverte ni renouvelée
+(la synchronisation en tâche de fond du téléphone compte comme une activité). Il est prévenu par
+e-mail, puis effacé comme par `DELETE /v1/me`. Exemptés : DiaBrain+ en cours, lien d'urgence consulté
+pendant la période. Sans e-mail accepté par le fournisseur, rien n'est effacé. L'âge est déclaré à
+l'inscription (`oldEnough`), sans demander de date de naissance.
 
 **Périmètre non médical.** Le modèle de données et les schémas d'entrée ne contiennent aucun
 champ de dose, de glycémie ou de paramètre de traitement : `privacy.test.ts` le vérifie sur

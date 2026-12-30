@@ -1,6 +1,12 @@
 'use client';
 
-import { CONSENTS, getLegalDocument, type LegalId } from '@diabrain/core';
+import {
+  CONSENTS,
+  MIN_AGE_HINT,
+  MIN_AGE_LABEL,
+  getLegalDocument,
+  type LegalId,
+} from '@diabrain/core';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import { useEffect, useState, type ReactNode } from 'react';
@@ -101,6 +107,7 @@ export function RegisterPage() {
             password: String(d.get('password')),
             firstName: optional(d, 'firstName'),
             acceptTerms: true,
+            oldEnough: true,
             productNews: d.get('news') === 'on',
             timezone: Intl.DateTimeFormat().resolvedOptions().timeZone,
             locale: 'fr',
@@ -116,6 +123,15 @@ export function RegisterPage() {
         />
         <Email />
         <Password fresh />
+        <CheckField
+          name="age"
+          required
+          label={
+            <>
+              <strong>{MIN_AGE_LABEL}</strong> {MIN_AGE_HINT}
+            </>
+          }
+        />
         <CheckField
           name="terms"
           required

@@ -39,6 +39,8 @@ export const registerSchema = z.object({
    * des conditions d'utilisation. Sans lui, aucun compte n'est créé.
    */
   acceptTerms: z.literal(true),
+  /** Déclare avoir l'âge minimum (`MIN_ACCOUNT_AGE`) ; la date de naissance n'est pas demandée. */
+  oldEnough: z.literal(true),
   /** E-mails d'information sur le produit : facultatif, désactivé sans accord explicite. */
   productNews: z.boolean().optional(),
   deviceName: deviceNameSchema,

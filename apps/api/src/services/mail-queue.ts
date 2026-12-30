@@ -40,6 +40,10 @@ export class ReliableMailer implements Mailer {
     }
   }
 
+  async sendNow(message: MailMessage): Promise<void> {
+    await this.transport.send(message);
+  }
+
   /** Worker : relance des messages en file (réservation exclusive entre workers). */
   async retryDue(limit = 20): Promise<{ sent: number; failed: number }> {
     // Horloge de l'application, comme les échéances qu'elle écrit (celle de la base peut dériver).

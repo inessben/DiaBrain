@@ -1,3 +1,4 @@
+import { RETENTION } from '@diabrain/core';
 import type { PrismaClient } from '@prisma/client';
 import type { Env } from './config/env.js';
 import type { Job } from './lib/job-runner.js';
@@ -41,6 +42,7 @@ export function createJobs(services: Services, db: PrismaClient, env: Env): Job[
           notifications,
           mails,
           sessions,
+          audit,
         ] = await Promise.all([
           services.documents.cleanupAbandoned(new Date(now - env.UPLOAD_ABANDON_HOURS * 3600_000)),
           services.sync.purge(new Date(now)),
@@ -68,6 +70,7 @@ export function createJobs(services: Services, db: PrismaClient, env: Env): Job[
             })
             .then((r) => r.count),
           services.auth.purgeExpired(new Date(now)),
+          services.audit.purge(new Date(now - RETENTION.auditDays * DAY_MS)),
         ]);
         return {
           abandoned,
@@ -78,8 +81,14 @@ export function createJobs(services: Services, db: PrismaClient, env: Env): Job[
           notifications,
           mails,
           sessions,
+          audit,
         };
       },
+    },
+    {
+      name: 'inactive-accounts',
+      intervalMs: 60 * 60_000,
+      run: () => services.inactiveAccounts.run(),
     },
   ];
   if (services.mailQueue) {

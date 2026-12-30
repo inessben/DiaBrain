@@ -13,13 +13,16 @@ export interface MailMessage {
     | 'password-changed'
     | 'circle-invitation'
     | 'relation-invitation'
-    | 'profile-transfer';
+    | 'profile-transfer'
+    | 'account-inactive';
   subject: string;
   text: string;
 }
 
 export interface Mailer {
   send(message: MailMessage): Promise<void>;
+  /** Envoi sans mise en file : échoue si le fournisseur ne prend pas le message. */
+  sendNow?(message: MailMessage): Promise<void>;
 }
 
 /** Tests : boîte d'envoi lisible. */

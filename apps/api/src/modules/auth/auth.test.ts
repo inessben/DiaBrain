@@ -43,6 +43,7 @@ describe.skipIf(!hasTestDb)('authentification', () => {
           email: user.email,
           password: user.password,
           acceptTerms: true,
+          oldEnough: true,
         })
       ).statusCode,
     ).toBe(409);
@@ -52,6 +53,7 @@ describe.skipIf(!hasTestDb)('authentification', () => {
           email: 'x@test.local',
           password: 'court',
           acceptTerms: true,
+          oldEnough: true,
         })
       ).statusCode,
     ).toBe(400);

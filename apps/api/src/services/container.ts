@@ -28,6 +28,7 @@ import { AuditService } from './audit.js';
 import { AutoReminderPolicy } from './auto-reminders.js';
 import { DocumentProcessor } from './document-processing.js';
 import { EventBus } from './events.js';
+import { InactiveAccounts } from './inactive-accounts.js';
 import { NotificationDispatcher } from './notification-dispatch.js';
 import { NotificationPolicy } from './notification-policy.js';
 import { QuotaService } from './quota.js';
@@ -69,6 +70,7 @@ export function createServices({
   events.subscribe('auto-reminders', new AutoReminderPolicy(db).handle);
   events.subscribe('notifications', new NotificationPolicy(db, notifications).handle);
 
+  const account = new AccountService(db, storage, audit, privacy);
   const relations = new RelationService(db, env, audit, events, mailer);
 
   return {
@@ -89,7 +91,8 @@ export function createServices({
     sync: new SyncService(db, access, env.SYNC_RETENTION_DAYS),
     auth: new AuthService(db, env, audit, mailer, signAccessToken),
     privacy,
-    account: new AccountService(db, storage, audit, privacy),
+    account,
+    inactiveAccounts: new InactiveAccounts(db, account, mailer, env.APP_URL, log),
     subscriptions: new SubscriptionService(db, env, audit, quotas),
     profiles: new ProfileService(db, access, audit, storage, events, quotas),
     beneficiaries: new BeneficiaryService(db, env, access, audit, events, quotas, mailer),

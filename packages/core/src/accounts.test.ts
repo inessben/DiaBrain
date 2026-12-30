@@ -166,11 +166,14 @@ describe('permissions', () => {
 
 describe('inscription', () => {
   it('exige le consentement explicite et un fuseau horaire valide', () => {
-    const base = { email: 'a@b.fr', password: 'correct-horse-battery' };
+    const base = { email: 'a@b.fr', password: 'correct-horse-battery', oldEnough: true };
     expect(registerSchema.safeParse(base).success).toBe(false);
     expect(registerSchema.safeParse({ ...base, acceptTerms: true }).success).toBe(true);
     expect(
       registerSchema.safeParse({ ...base, acceptTerms: true, timezone: 'Pas/UnFuseau' }).success,
+    ).toBe(false);
+    expect(
+      registerSchema.safeParse({ ...base, acceptTerms: true, oldEnough: undefined }).success,
     ).toBe(false);
   });
 });

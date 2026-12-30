@@ -9,7 +9,7 @@ import {
   type AccountProfileInput,
   type BeneficiaryKind,
 } from '@diabrain/core';
-import type { PrismaClient } from '@prisma/client';
+import type { Prisma, PrismaClient } from '@prisma/client';
 import { verifyPassword } from '../../lib/crypto.js';
 import { fromDb } from '../../lib/enums.js';
 import { notFound, unauthorized } from '../../lib/errors.js';
@@ -219,6 +219,14 @@ export class AccountService {
     if (!user || !(await verifyPassword(password, user.passwordHash))) {
       throw unauthorized('Mot de passe incorrect.');
     }
+    await this.erase(userId, user.email);
+  }
+
+  /**
+   * Effacement, sans contrôle d'identité : à l'appelant de l'avoir fait. `only` : condition
+   * vérifiée une dernière fois à la suppression, qui échoue si le compte n'y répond plus.
+   */
+  async erase(userId: string, email: string, only: Prisma.UserWhereInput = {}): Promise<void> {
     const profiles = await this.db.profile.findMany({
       where: { ownerId: userId },
       select: { id: true, documents: { select: { storageKey: true } } },
@@ -229,7 +237,7 @@ export class AccountService {
     await this.db.$transaction(async (tx) => {
       // Partages et invitations adressés à cet e-mail : sans objet une fois le compte supprimé.
       await tx.circleMember.updateMany({
-        where: { invitedEmail: user.email, revokedAt: null },
+        where: { invitedEmail: email, revokedAt: null },
         data: { revokedAt: new Date() },
       });
       await PrivacyService.purgeProfiles(
@@ -239,7 +247,7 @@ export class AccountService {
       // Réponses mémorisées des requêtes rejouables : elles peuvent contenir des données.
       await tx.idempotencyRecord.deleteMany({ where: { userId } });
       // Cascade : bénéficiaires et leurs données, sessions, consentements, notifications…
-      await tx.user.delete({ where: { id: userId } });
+      await tx.user.delete({ where: { AND: only, id: userId } });
     });
     await this.audit.record({ actorId: null, action: 'delete', entity: 'User', entityId: userId });
   }

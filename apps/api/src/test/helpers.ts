@@ -84,7 +84,7 @@ export async function signUp(
   const res = await app.inject({
     method: 'POST',
     url: '/v1/auth/register',
-    payload: { email, password, acceptTerms: true },
+    payload: { email, password, acceptTerms: true, oldEnough: true },
   });
   if (res.statusCode !== 201) throw new Error(`inscription : ${res.statusCode} ${res.body}`);
   const tokens = res.json() as { accessToken: string; refreshToken: string };

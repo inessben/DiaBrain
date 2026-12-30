@@ -395,6 +395,11 @@ export class AuthService {
 
   private async issue(userId: string, familyId: string, client: ClientInfo): Promise<AuthTokens> {
     const refreshToken = randomToken(32);
+    // Le compte sert encore : une suppression pour inactivité annoncée est annulée.
+    await this.db.user.update({
+      where: { id: userId },
+      data: { lastActiveAt: new Date(), inactivityNoticeAt: null },
+    });
     await this.db.session.create({
       data: {
         userId,

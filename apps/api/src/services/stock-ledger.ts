@@ -1,4 +1,4 @@
-import type { StockMovementReason as CoreReason } from '@diabrain/core';
+import { MAX_QUANTITY, type StockMovementReason as CoreReason } from '@diabrain/core';
 import type { Prisma, StockMovementReason, SupplyItem } from '@prisma/client';
 import { toDb } from '../lib/enums.js';
 import { conflict, notFound } from '../lib/errors.js';
@@ -25,7 +25,7 @@ export async function moveStock(
     where: {
       id: move.supplyItemId,
       profileId: move.profileId,
-      ...(move.delta < 0 && { quantity: { gte: -move.delta } }),
+      quantity: move.delta < 0 ? { gte: -move.delta } : { lte: MAX_QUANTITY - move.delta },
     },
     data: { quantity: { increment: move.delta } },
   });
@@ -34,6 +34,9 @@ export async function moveStock(
       where: { id: move.supplyItemId, profileId: move.profileId },
     });
     if (!exists) throw notFound();
+    if (move.delta > 0) {
+      throw conflict('STOCK_LIMIT', 'La quantité en stock dépasserait le maximum possible.');
+    }
     throw conflict('INSUFFICIENT_STOCK', 'Quantité en stock insuffisante.');
   }
   const supply = await tx.supplyItem.findUniqueOrThrow({ where: { id: move.supplyItemId } });

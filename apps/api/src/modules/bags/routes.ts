@@ -1,4 +1,4 @@
-import { bagResetSchema, bagSchema, idSchema } from '@diabrain/core';
+import { MAX_QUANTITY, bagResetSchema, bagSchema, idSchema } from '@diabrain/core';
 import type { FastifyInstance } from 'fastify';
 import { z } from 'zod';
 import { parsePatch } from '../../lib/validation.js';
@@ -42,7 +42,7 @@ export async function bagRoutes(app: FastifyInstance) {
   app.patch(`${base}/:id/items/:itemId`, async (req) => {
     const { profileId, id, itemId } = itemParams.parse(req.params);
     const { packedQuantity } = z
-      .object({ packedQuantity: z.number().int().min(0) })
+      .object({ packedQuantity: z.number().int().min(0).max(MAX_QUANTITY) })
       .parse(req.body);
     return bags.pack(req.user.sub, profileId, id, itemId, packedQuantity);
   });

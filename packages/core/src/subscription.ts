@@ -1,5 +1,6 @@
 import { z } from 'zod';
 import type { Plan } from './plans.js';
+import { dateSchema } from './schemas/common.js';
 
 /**
  * Abonnement DiaBrain+.
@@ -89,14 +90,14 @@ export const billingEventSchema = z.object({
   /** Identifiant unique de l'événement chez le fournisseur (idempotence). */
   id: z.string().min(1).max(200),
   provider: z.enum(EXTERNAL_PROVIDERS),
-  occurredAt: z.coerce.date(),
+  occurredAt: dateSchema,
   subscription: z.object({
     externalId: z.string().min(1).max(200),
     /** Compte DiaBrain, transmis au fournisseur à l'achat (appAccountToken, client_reference_id…). */
     userId: z.string().min(1).max(100),
     status: z.enum(SUBSCRIPTION_STATUSES),
     period: z.enum(['monthly', 'yearly']),
-    currentPeriodEnd: z.coerce.date(),
+    currentPeriodEnd: dateSchema,
     cancelAtPeriodEnd: z.boolean().default(false),
   }),
 });

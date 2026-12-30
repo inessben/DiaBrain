@@ -1,5 +1,5 @@
 import { z } from 'zod';
-import { nonEmptyText, optionalNote } from './common.js';
+import { MAX_QUANTITY, dateSchema, nonEmptyText, optionalNote } from './common.js';
 
 export const SUPPLY_CATEGORIES = [
   'sensor',
@@ -16,10 +16,10 @@ export type SupplyCategory = (typeof SUPPLY_CATEGORIES)[number];
 export const supplyItemSchema = z.object({
   name: nonEmptyText,
   category: z.enum(SUPPLY_CATEGORIES),
-  quantity: z.number().int().min(0),
+  quantity: z.number().int().min(0).max(MAX_QUANTITY),
   /** Seuil sous lequel l'utilisateur veut être alerté (fixé par lui). */
-  lowStockThreshold: z.number().int().min(0).default(0),
-  expiresAt: z.coerce.date().optional(),
+  lowStockThreshold: z.number().int().min(0).max(MAX_QUANTITY).default(0),
+  expiresAt: dateSchema.optional(),
   catalogItemId: z.string().optional(),
   /**
    * Durée d'usage d'une unité, en jours, saisie par l'utilisateur (ex. 10 pour un capteur).

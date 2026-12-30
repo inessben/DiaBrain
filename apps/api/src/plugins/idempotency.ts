@@ -97,13 +97,17 @@ export const idempotencyPlugin = fp(async (app: FastifyInstance) => {
       await app.db.idempotencyRecord.delete({ where: { id } }).catch(() => undefined);
       return payload;
     }
-    await app.db.idempotencyRecord.update({
-      where: { id },
-      data: {
-        statusCode: reply.statusCode,
-        response: typeof payload === 'string' ? payload : null,
-      },
-    });
+    // L'écriture est faite : ne pas pouvoir mémoriser la réponse ne doit pas la faire passer
+    // pour un échec. La ligne disparaît aussi avec le compte, quand c'est lui qu'on supprime.
+    await app.db.idempotencyRecord
+      .updateMany({
+        where: { id },
+        data: {
+          statusCode: reply.statusCode,
+          response: typeof payload === 'string' ? payload : null,
+        },
+      })
+      .catch((err: unknown) => req.log.error({ err }, 'réponse rejouable non mémorisée'));
     return payload;
   });
 });

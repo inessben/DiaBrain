@@ -13,6 +13,7 @@ import type {
   SupplyItem,
 } from '@prisma/client';
 import { fromDb, mapEnums, toDb } from '../../lib/enums.js';
+import { lockRow, type Db } from '../../lib/db.js';
 import { badRequest, conflict, notFound } from '../../lib/errors.js';
 import type { AccessService } from '../../services/access.js';
 import type { AuditService } from '../../services/audit.js';
@@ -95,21 +96,22 @@ export class ScanService {
     await this.access.profile(userId, profileId, 'brain-scan', 'write');
     if (input.updateDocument) await this.access.profile(userId, profileId, 'dia-vault', 'write');
     if (input.supplies.length) await this.access.profile(userId, profileId, 'stocks', 'write');
-    const doc = await this.find(profileId, documentId);
-    const result = doc.scanResult as StoredScan | null;
-    if (doc.scanStatus !== 'DONE' || !result) {
-      throw conflict('SCAN_MISSING', "Ce document n'a pas encore été analysé.");
-    }
-    if (result.appliedAt)
-      throw conflict('SCAN_ALREADY_APPLIED', 'Cette analyse a déjà été appliquée.');
-    for (const s of input.supplies) {
-      if (!result.supplies[s.index]) throw badRequest('SCAN_INDEX', 'Proposition inconnue.');
-    }
-
     const counts = { created: 0, restocked: 0 };
     // Écritures et événements dans une seule transaction (outbox) : stocks, document et
     // rappels ne peuvent pas diverger, même si le processus s'arrête au milieu.
     const { document, supplies, recorded } = await this.db.$transaction(async (tx) => {
+      // Lu après la réservation : un second envoi simultané trouve l'analyse déjà appliquée.
+      await lockRow(tx, 'VaultDocument', documentId);
+      const doc = await this.find(profileId, documentId, tx);
+      const result = doc.scanResult as StoredScan | null;
+      if (doc.scanStatus !== 'DONE' || !result) {
+        throw conflict('SCAN_MISSING', "Ce document n'a pas encore été analysé.");
+      }
+      if (result.appliedAt)
+        throw conflict('SCAN_ALREADY_APPLIED', 'Cette analyse a déjà été appliquée.');
+      for (const s of input.supplies) {
+        if (!result.supplies[s.index]) throw badRequest('SCAN_INDEX', 'Proposition inconnue.');
+      }
       const touched: { event: 'created' | 'moved'; supply: SupplyItem; delta: number }[] = [];
       for (const choice of input.supplies) {
         const suggestion = result.supplies[choice.index]!;
@@ -195,7 +197,7 @@ export class ScanService {
       profileId,
       action: 'update',
       entity: 'VaultDocument',
-      entityId: doc.id,
+      entityId: documentId,
     });
     await this.events.dispatch(recorded);
     return {
@@ -205,9 +207,9 @@ export class ScanService {
     };
   }
 
-  private async find(profileId: string, id: string) {
+  private async find(profileId: string, id: string, db: Db = this.db) {
     // Un fichier refusé (type, contenu actif, antivirus) n'alimente aucun autre module.
-    const doc = await this.db.vaultDocument.findFirst({
+    const doc = await db.vaultDocument.findFirst({
       where: { id, profileId, uploadedAt: { not: null }, processingStatus: { not: 'REJECTED' } },
     });
     if (!doc) throw notFound();

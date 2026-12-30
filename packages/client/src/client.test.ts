@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { emptyTables, type Reminder } from './entities.js';
+import { emptyTables, type ProfileScope, type Reminder } from './entities.js';
 import { createMemoryLock } from './platform.js';
 import { MAX_LOCAL_REMINDERS, planLocalReminders } from './reminders.js';
 import { actionsFor, agenda } from './selectors.js';
@@ -44,6 +44,18 @@ describe('rappels programmés sur le téléphone', () => {
     expect(until).toBe(Date.parse('2027-01-23T03:00:00.000Z') - 1);
   });
 
+  it('garde l’heure du fuseau du profil après le changement d’heure', () => {
+    const scope = [{ profileId: 'p', timeZone: 'Europe/Paris' }] as unknown as ProfileScope[];
+    const daily = reminder({ rrule: 'FREQ=DAILY', firstAt: '2027-01-11T07:00:00.000Z' });
+    const before = new Date('2027-03-27T12:00:00.000Z');
+    // 8 h à Paris : 7 h UTC en hiver, 6 h UTC dès le 28 mars.
+    const at = '2027-03-28T06:00:00.000Z';
+    expect(planLocalReminders([daily], before, scope).items[0]!.at.toISOString()).toBe(at);
+    const tables = { ...emptyTables(), reminder: { r1: daily } };
+    expect(agenda({ tables, scope }, 'p', before)[0]!.at.toISOString()).toBe(at);
+    expect(derive(tables, before, scope).reminder.r1!.nextAt).toBe(at);
+  });
+
   it('ne déclare pas à l’API un rappel qu’elle ne connaît pas encore', () => {
     const { items, coverage } = planLocalReminders([reminder({ id: 'local-1' })], now);
     expect(items).toHaveLength(1);
@@ -73,7 +85,7 @@ describe('copie locale', () => {
     t.reminder.r1 = reminder({ firstAt: '2027-01-09T08:00:00.000Z' });
     const tables = derive(t, now);
     expect(tables.supply.s).toMatchObject({ level: 'low', expiry: 'expired' });
-    expect(agenda(tables, 'p', now)).toMatchObject([{ overdue: true }]);
+    expect(agenda({ tables, scope: [] }, 'p', now)).toMatchObject([{ overdue: true }]);
     const state = {
       tables,
       scope: [{ profileId: 'p', readable: ['stocks', 'reminders'] }],

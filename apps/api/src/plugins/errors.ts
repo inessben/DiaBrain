@@ -2,6 +2,7 @@ import { Prisma } from '@prisma/client';
 import type { FastifyError, FastifyInstance } from 'fastify';
 import fp from 'fastify-plugin';
 import { ZodError } from 'zod';
+import { isInvalidTextError, isTransientDbError } from '../lib/db.js';
 import { AppError } from '../lib/errors.js';
 
 const CLIENT_ERRORS: Record<number, string> = {
@@ -31,6 +32,24 @@ export const errorPlugin = fp(async (app: FastifyInstance) => {
           message: 'Données invalides.',
           issues: err.issues.map((i) => ({ path: i.path.join('.'), message: i.message })),
         },
+      });
+    }
+    if (isTransientDbError(err)) {
+      // Distinct d'une erreur du code : les clients réessaient, la supervision voit la base.
+      req.log.error({ err }, 'base de données indisponible');
+      return reply
+        .status(503)
+        .header('retry-after', '5')
+        .send({
+          error: {
+            code: 'UNAVAILABLE',
+            message: 'Service momentanément indisponible. Réessayez dans quelques instants.',
+          },
+        });
+    }
+    if (isInvalidTextError(err)) {
+      return reply.status(400).send({
+        error: { code: 'VALIDATION_ERROR', message: 'Le texte contient un caractère invalide.' },
       });
     }
     if (err instanceof Prisma.PrismaClientKnownRequestError) {

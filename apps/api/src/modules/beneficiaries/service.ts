@@ -15,7 +15,7 @@ import type { Env } from '../../config/env.js';
 import { fromDb, toDb } from '../../lib/enums.js';
 import { badRequest, conflict, notFound, planRequired } from '../../lib/errors.js';
 import type { Mailer } from '../../lib/mail.js';
-import { planOf, type AccessService } from '../../services/access.js';
+import { SHARING_OWNER, planOf, sharingActive, type AccessService } from '../../services/access.js';
 import type { AuditService } from '../../services/audit.js';
 import type { EventBus } from '../../services/events.js';
 import { displayName, verifiedUser } from '../../services/identity.js';
@@ -68,7 +68,7 @@ export class BeneficiaryService {
               lastName: true,
               kind: true,
               birthDate: true,
-              owner: { select: { email: true, firstName: true, plan: true, planExpiresAt: true } },
+              owner: { select: SHARING_OWNER },
             },
           },
         },
@@ -101,6 +101,7 @@ export class BeneficiaryService {
           };
         }),
         ...shared.map((m) => {
+          const active = sharingActive(m.profile.owner, now);
           const ownerPlan = planOf(m.profile.owner, now);
           const role = fromDb<CircleRole>(m.role);
           return {
@@ -112,9 +113,8 @@ export class BeneficiaryService {
             role,
             owner: displayName(m.profile.owner),
             expiresAt: m.expiresAt,
-            // Le titulaire n'a plus DiaBrain+ : partage suspendu jusqu'à sa réactivation.
-            suspended: !hasFeature(ownerPlan, 'dia-circle'),
-            ...summarize((f) => memberLevel(ownerPlan, f, { ...m, role })),
+            suspended: !active,
+            ...summarize((f) => (active ? memberLevel(ownerPlan, f, { ...m, role }) : 'none')),
           };
         }),
       ],
@@ -226,22 +226,27 @@ export class BeneficiaryService {
       select: { plan: true, planExpiresAt: true },
     });
     const plan = planOf(recipient, now);
-    if (
-      next === 'self' &&
-      (await this.db.profile.count({ where: { ownerId: userId, kind: 'SELF' } }))
-    ) {
-      throw conflict('SELF_EXISTS', 'Votre compte a déjà son propre profil.');
-    }
     if (next !== 'self' && !hasFeature(plan, 'parent-mode')) {
       throw planRequired(
         'Gérer un autre bénéficiaire que vous fait partie du Mode parent (DiaBrain+).',
       );
     }
-    await this.quotas.assert(plan, 'maxProfiles', { ownerId: userId });
 
     const profileId = transfer.profileId;
     const allFeatures = [...SHAREABLE_FEATURES];
     await this.db.$transaction(async (tx) => {
+      await this.quotas.lock(tx, 'maxProfiles', { ownerId: userId });
+      if (
+        next === 'self' &&
+        (await tx.profile.count({ where: { ownerId: userId, kind: 'SELF' } }))
+      ) {
+        throw conflict('SELF_EXISTS', 'Votre compte a déjà son propre profil.');
+      }
+      this.quotas.check(
+        plan,
+        'maxProfiles',
+        await this.quotas.used('maxProfiles', { ownerId: userId }, tx),
+      );
       // Acceptation conditionnelle : une seule acceptation, même en concurrence.
       const { count } = await tx.profileTransfer.updateMany({
         where: { id, status: 'PENDING' },

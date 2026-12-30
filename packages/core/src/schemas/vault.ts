@@ -1,5 +1,5 @@
 import { z } from 'zod';
-import { nonEmptyText } from './common.js';
+import { dateSchema, nonEmptyText } from './common.js';
 
 export const DOCUMENT_KINDS = [
   'prescription',
@@ -15,8 +15,8 @@ export type DocumentKind = (typeof DOCUMENT_KINDS)[number];
 export const vaultDocumentSchema = z.object({
   title: nonEmptyText,
   kind: z.enum(DOCUMENT_KINDS),
-  issuedAt: z.coerce.date().optional(),
-  expiresAt: z.coerce.date().optional(),
+  issuedAt: dateSchema.optional(),
+  expiresAt: dateSchema.optional(),
   tags: z.array(nonEmptyText).max(20).default([]),
 });
 export type VaultDocumentInput = z.infer<typeof vaultDocumentSchema>;

@@ -140,7 +140,12 @@ export interface ProfileScope {
   role: 'owner' | CircleRole;
   readable: FeatureId[];
   writable: FeatureId[];
+  /** Fuseau des rappels du profil (absent d'une copie reçue avant son ajout). */
+  timeZone?: string;
 }
+
+export const timeZoneOf = (scope: readonly ProfileScope[], profileId: string) =>
+  scope.find((s) => s.profileId === profileId)?.timeZone;
 
 export interface AppNotification {
   id: string;

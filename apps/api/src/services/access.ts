@@ -14,7 +14,7 @@ import {
   type PermissionMap,
   type Plan,
 } from '@diabrain/core';
-import type { Plan as DbPlan, PrismaClient } from '@prisma/client';
+import type { Plan as DbPlan, Prisma, PrismaClient } from '@prisma/client';
 import { fromDb } from '../lib/enums.js';
 import { forbidden, notFound, planRequired } from '../lib/errors.js';
 import type { AuditService } from './audit.js';
@@ -35,6 +35,8 @@ export interface ProfileAccess {
   plan: Plan;
   kind: BeneficiaryKind;
   isOwner: boolean;
+  /** Fuseau du titulaire : celui des rappels du profil, pour tous ceux qui les voient. */
+  timeZone: string;
   role: 'owner' | CircleRole;
   /** Niveau obtenu sur la fonctionnalité demandée. */
   level: AccessLevel;
@@ -57,6 +59,32 @@ export interface ProfileScope extends Omit<ProfileAccess, 'level'> {
 /** Offre effective d'un compte (`User.plan` borné par `planExpiresAt`). */
 export function planOf(user: { plan: DbPlan; planExpiresAt: Date | null }, now = new Date()) {
   return effectivePlan({ plan: fromDb<Plan>(user.plan), planExpiresAt: user.planExpiresAt }, now);
+}
+
+/** Ce qu'il faut savoir du titulaire pour dire si ses partages sont actifs. */
+export const SHARING_OWNER = {
+  email: true,
+  firstName: true,
+  plan: true,
+  planExpiresAt: true,
+  termsAcceptedAt: true,
+  termsVersion: true,
+} satisfies Prisma.UserSelect;
+
+/**
+ * Partages suspendus (conservés, sans effet) tant que le titulaire n'a pas DiaBrain+ ou n'a
+ * pas de consentement en vigueur : même règle que `AccessService`, pour l'affichage.
+ */
+export function sharingActive(
+  owner: {
+    plan: DbPlan;
+    planExpiresAt: Date | null;
+    termsAcceptedAt: Date | null;
+    termsVersion: string | null;
+  },
+  now = new Date(),
+): boolean {
+  return hasFeature(planOf(owner, now), 'dia-circle') && hasHealthConsent(owner);
 }
 
 const MODE_LEVEL: Record<Exclude<AccessMode, 'owner'>, AccessLevel> = {
@@ -85,28 +113,9 @@ export class AccessService {
   ) {}
 
   private load(userId: string, profileId: string) {
-    const now = new Date();
     return this.db.profile.findUnique({
       where: { id: profileId },
-      select: {
-        id: true,
-        ownerId: true,
-        kind: true,
-        firstName: true,
-        isManagedChild: true,
-        owner: {
-          select: { plan: true, planExpiresAt: true, termsAcceptedAt: true, termsVersion: true },
-        },
-        circle: {
-          where: {
-            userId,
-            acceptedAt: { not: null },
-            revokedAt: null,
-            OR: [{ expiresAt: null }, { expiresAt: { gt: now } }],
-          },
-          select: { role: true, sharedFeatures: true, writeFeatures: true, expiresAt: true },
-        },
-      },
+      select: accessSelect(userId, new Date()),
     });
   }
 
@@ -120,7 +129,8 @@ export class AccessService {
     if (!profile) throw notFound();
     const plan = planOf(profile.owner);
     const kind = fromDb<BeneficiaryKind>(profile.kind);
-    const base = { profileId, ownerId: profile.ownerId, plan, kind };
+    const timeZone = profile.owner.timezone;
+    const base = { profileId, ownerId: profile.ownerId, plan, kind, timeZone };
 
     if (profile.ownerId === userId) {
       if (mode === 'owner') return { ...base, isOwner: true, role: 'owner', level: 'manage' };
@@ -165,42 +175,103 @@ export class AccessService {
   async scope(userId: string, profileId: string): Promise<ProfileScope> {
     const profile = await this.load(userId, profileId);
     if (!profile) throw notFound();
-    const plan = planOf(profile.owner);
-    const kind = fromDb<BeneficiaryKind>(profile.kind);
-    const base = {
-      profileId,
-      ownerId: profile.ownerId,
-      plan,
-      kind,
-      firstName: profile.firstName,
-      isManagedChild: profile.isManagedChild,
-    };
-    const summarize = (permissions: PermissionMap) => {
-      const readable = FEATURE_IDS.filter((f) => atLeast(permissions[f], 'read'));
-      const writable = FEATURE_IDS.filter((f) => atLeast(permissions[f], 'write'));
-      return { permissions, readable, writable, canWrite: writable.length > 0 };
-    };
-
-    if (profile.ownerId === userId) {
-      return {
-        ...base,
-        isOwner: true,
-        role: 'owner',
-        expiresAt: null,
-        ...summarize(permissionMap((f) => ownerLevel(plan, f, kind))),
-      };
-    }
-    const member = profile.circle[0];
-    if (!member || !hasHealthConsent(profile.owner)) throw notFound();
-    const role = fromDb<CircleRole>(member.role);
-    const view = summarize(permissionMap((f) => memberLevel(plan, f, { ...member, role })));
-    if (view.readable.length === 0) throw notFound();
-    await this.audit.record({
-      actorId: userId,
-      profileId,
-      action: 'read-shared',
-      entity: 'my-brain',
-    });
-    return { ...base, isOwner: false, role, expiresAt: member.expiresAt, ...view };
+    const scope = toScope(userId, profile);
+    if (!scope) throw notFound();
+    if (!scope.isOwner) await this.recordRead(userId, [profileId]);
+    return scope;
   }
+
+  /**
+   * Droits sur tous les profils lisibles, en une requête : les siens d'abord, puis ceux
+   * partagés avec lui. Une erreur de base remonte : un profil ne manque ici que si
+   * l'utilisateur n'y a réellement plus accès (les appareils effacent alors leur copie).
+   */
+  async scopes(userId: string, now = new Date()): Promise<ProfileScope[]> {
+    const profiles = await this.db.profile.findMany({
+      where: {
+        OR: [{ ownerId: userId }, { circle: { some: { userId, ...activeShare(now) } } }],
+      },
+      select: accessSelect(userId, now),
+      orderBy: { createdAt: 'asc' },
+    });
+    const scopes = profiles.flatMap((p) => toScope(userId, p, now) ?? []);
+    return [...scopes.filter((s) => s.isOwner), ...scopes.filter((s) => !s.isOwner)];
+  }
+
+  /** Trace la consultation de profils partagés (vues transverses, synchronisation). */
+  async recordRead(userId: string, profileIds: readonly string[]): Promise<void> {
+    await Promise.all(
+      profileIds.map((profileId) =>
+        this.audit.record({
+          actorId: userId,
+          profileId,
+          action: 'read-shared',
+          entity: 'my-brain',
+        }),
+      ),
+    );
+  }
+}
+
+/** Partage accepté, non révoqué, non échu. */
+export const activeShare = (now: Date) => ({
+  acceptedAt: { not: null },
+  revokedAt: null,
+  OR: [{ expiresAt: null }, { expiresAt: { gt: now } }],
+});
+
+const accessSelect = (userId: string, now: Date) =>
+  ({
+    id: true,
+    ownerId: true,
+    kind: true,
+    firstName: true,
+    isManagedChild: true,
+    owner: {
+      select: {
+        plan: true,
+        planExpiresAt: true,
+        termsAcceptedAt: true,
+        termsVersion: true,
+        timezone: true,
+      },
+    },
+    circle: {
+      where: { userId, ...activeShare(now) },
+      select: { role: true, sharedFeatures: true, writeFeatures: true, expiresAt: true },
+    },
+  }) satisfies Prisma.ProfileSelect;
+
+type AccessRow = Prisma.ProfileGetPayload<{ select: ReturnType<typeof accessSelect> }>;
+
+/** Droits d'un utilisateur sur un profil ; null s'il n'en a aucun. */
+function toScope(userId: string, profile: AccessRow, now = new Date()): ProfileScope | null {
+  const plan = planOf(profile.owner, now);
+  const kind = fromDb<BeneficiaryKind>(profile.kind);
+  const isOwner = profile.ownerId === userId;
+  const member = profile.circle[0];
+  if (!isOwner && (!member || !hasHealthConsent(profile.owner))) return null;
+  const role = isOwner ? 'owner' : fromDb<CircleRole>(member!.role);
+  const permissions = permissionMap((f) =>
+    role === 'owner' ? ownerLevel(plan, f, kind) : memberLevel(plan, f, { ...member!, role }),
+  );
+  const readable = FEATURE_IDS.filter((f) => atLeast(permissions[f], 'read'));
+  const writable = FEATURE_IDS.filter((f) => atLeast(permissions[f], 'write'));
+  if (readable.length === 0) return null;
+  return {
+    profileId: profile.id,
+    ownerId: profile.ownerId,
+    plan,
+    kind,
+    timeZone: profile.owner.timezone,
+    firstName: profile.firstName,
+    isManagedChild: profile.isManagedChild,
+    isOwner,
+    role,
+    expiresAt: isOwner ? null : member!.expiresAt,
+    permissions,
+    readable,
+    writable,
+    canWrite: writable.length > 0,
+  };
 }

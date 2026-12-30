@@ -2,7 +2,9 @@ import {
   SYNC_ENTITIES,
   isRetryableStatus,
   retryDelayMs,
+  CONSENT_VERSIONS,
   type AuthTokens,
+  type ConsentPurpose,
   type FeatureId,
   type LoginInput,
   type RegisterInput,
@@ -249,12 +251,41 @@ export class DiaBrain {
         .request('POST', '/v1/auth/logout', { body, auth: false })
         .catch(() => undefined);
     }
+    await this.close();
+  }
+
+  private async close(): Promise<void> {
     await this.platform.lock('diabrain-sync', async () => {
       await this.api.setSession(null);
       await this.erase();
       this.status = 'signed-out';
       this.changed();
     });
+  }
+
+  /** Supprime le compte, puis toute la copie locale. Mot de passe refusé : rien ne change. */
+  async deleteAccount(password: string): Promise<void> {
+    await this.api.request('DELETE', '/v1/me', { body: { password } });
+    await this.close();
+  }
+
+  /** Accord ou retrait ; l'accord porte sur le texte livré avec cette version de l'application. */
+  async setConsent(purpose: ConsentPurpose, granted: boolean): Promise<void> {
+    await this.api.request('PUT', `/v1/me/consents/${purpose}`, {
+      body: granted ? { granted, version: CONSENT_VERSIONS[purpose] } : { granted },
+    });
+    if (purpose !== 'health-data') return;
+    await this.platform.lock('diabrain-sync', async () => {
+      await this.load();
+      const { account } = this.snapshot;
+      if (!account) return;
+      // Gardé sur l'appareil : la suspension tient aussi après un redémarrage hors ligne.
+      this.snapshot = { ...this.snapshot, account: { ...account, healthConsent: granted } };
+      await this.write([[SNAPSHOT, JSON.stringify(this.snapshot)]]);
+      this.consentRequired = !granted;
+      this.changed();
+    });
+    await this.sync();
   }
 
   private async erase(): Promise<void> {
@@ -626,7 +657,7 @@ export class DiaBrain {
       status: this.status,
       account: this.snapshot.account,
       scope: this.snapshot.scope,
-      tables: derive(tables, new Date(this.now())),
+      tables: derive(tables, new Date(this.now()), this.snapshot.scope),
       notifications,
       unread: Math.max(0, this.snapshot.unread - newlyRead),
       pending: this.pending,
@@ -634,7 +665,7 @@ export class DiaBrain {
       syncing: this.syncing,
       syncedAt: this.snapshot.syncedAt,
       problem: this.problem,
-      consentRequired: this.consentRequired,
+      consentRequired: this.consentRequired || this.snapshot.account?.healthConsent === false,
     };
   }
 

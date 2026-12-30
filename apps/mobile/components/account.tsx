@@ -1,9 +1,19 @@
-import { formatMoment } from '@diabrain/client';
+import {
+  DELETE_EFFECT,
+  EXPORT_CONTENT,
+  LOCAL_COPY_NOTE,
+  STORE_SUBSCRIPTION_NOTE,
+  WITHDRAW_EFFECT,
+  consentStatus,
+  formatMoment,
+  type ConsentState,
+} from '@diabrain/client';
 import { CONSENTS, NOTIFICATION_CATEGORY_LABELS, type NotificationCategory } from '@diabrain/core';
 import { Redirect, router } from 'expo-router';
 import { useCallback, useEffect, useState, type ReactNode } from 'react';
 import { Alert, Linking, Text, View } from 'react-native';
 import { client, errorText, useDiaBrain } from '../lib/diabrain';
+import { removeExport, shareExport } from '../lib/export';
 import {
   deviceName,
   disableNotifications,
@@ -26,6 +36,7 @@ import {
   Panel,
   Tag,
   Toggle,
+  confirmDelete,
   useStyles,
   type FieldSpec,
 } from './ui';
@@ -166,6 +177,7 @@ export function ForgotScreen() {
 }
 
 function SignedIn({ title, children }: { title: string; children: ReactNode }) {
+  const { s } = useStyles();
   const state = useDiaBrain();
   return (
     <Page title={title}>
@@ -180,6 +192,18 @@ function SignedIn({ title, children }: { title: string; children: ReactNode }) {
         <>
           <Notice>Connectez-vous pour ouvrir cette page.</Notice>
           <LinkButton label="Se connecter" href="/connexion" kind="primary" />
+          {state.status === 'expired' && (
+            <Panel title="Copie sur ce téléphone">
+              <Text style={s.text}>{LOCAL_COPY_NOTE}</Text>
+              <Button
+                label="Supprimer"
+                hint="la copie de ce téléphone"
+                onPress={() =>
+                  confirmDelete('la copie de ce téléphone', () => void client.logout())
+                }
+              />
+            </Panel>
+          )}
         </>
       )}
     </Page>
@@ -249,6 +273,9 @@ export function SettingsScreen() {
       <NotificationPanel />
       <SessionsPanel />
       <AccountPanel />
+      <ConsentsPanel />
+      <ExportPanel />
+      <DeletePanel />
     </SignedIn>
   );
 }
@@ -455,6 +482,120 @@ function AccountPanel() {
           );
         }}
       />
+    </Panel>
+  );
+}
+
+// --- Mes données ---
+
+function ConsentsPanel() {
+  const { s } = useStyles();
+  const { consentRequired } = useDiaBrain();
+  const [consents, setConsents] = useState<ConsentState[] | null>(null);
+  const [asking, setAsking] = useState(false);
+  const [error, setError] = useState('');
+  const read = useCallback(
+    () =>
+      client
+        .online<{ consents: ConsentState[] }>('GET', '/v1/me/consents')
+        .then((r) => {
+          setConsents(r.consents);
+          setError('');
+        })
+        .catch((err: unknown) => setError(errorText(err))),
+    [],
+  );
+  useEffect(() => void read(), [read, consentRequired]);
+
+  const change = async (c: ConsentState, granted: boolean) => {
+    await client.setConsent(c.purpose, granted);
+    setAsking(false);
+    await read();
+  };
+
+  return (
+    <Panel title="Mes accords">
+      {error ? (
+        <>
+          <Notice error>{error}</Notice>
+          <ActionButton label="Réessayer" onAction={read} />
+        </>
+      ) : !consents ? (
+        <Loading />
+      ) : (
+        consents.map((c) => {
+          const active = c.granted && c.upToDate;
+          return (
+            <View key={c.purpose} style={{ gap: 8 }}>
+              <Text style={s.label}>{c.label}</Text>
+              <Text style={s.text}>{c.description}</Text>
+              <Text style={s.soft}>{consentStatus(c)}</Text>
+              {asking && c.required && active ? (
+                <>
+                  <Notice>{WITHDRAW_EFFECT}</Notice>
+                  <ActionButton
+                    label="Retirer et mettre en pause"
+                    onAction={() => change(c, false)}
+                  />
+                  <Button label="Garder mon accord" onPress={() => setAsking(false)} />
+                </>
+              ) : active && c.required ? (
+                <Button label="Retirer mon accord" hint={c.label} onPress={() => setAsking(true)} />
+              ) : (
+                <ActionButton
+                  label={active ? 'Retirer mon accord' : 'Donner mon accord'}
+                  hint={c.label}
+                  onAction={() => change(c, !active)}
+                />
+              )}
+            </View>
+          );
+        })
+      )}
+    </Panel>
+  );
+}
+
+function ExportPanel() {
+  const { s } = useStyles();
+  // Fichier d'un export précédent, une fois le partage terminé.
+  useEffect(removeExport, []);
+  return (
+    <Panel title="Exporter mes données">
+      <Text style={s.text}>{EXPORT_CONTENT}</Text>
+      <ActionButton label="Exporter mes données" onAction={shareExport} />
+    </Panel>
+  );
+}
+
+function DeletePanel() {
+  const { s } = useStyles();
+  const { account } = useDiaBrain();
+  const [asking, setAsking] = useState(false);
+  return (
+    <Panel title="Supprimer mon compte">
+      <Text style={s.text}>{DELETE_EFFECT}</Text>
+      {account?.plan === 'plus' && <Text style={s.text}>{STORE_SUBSCRIPTION_NOTE}</Text>}
+      {asking ? (
+        <Form
+          fields={[password(false)]}
+          submit="Supprimer définitivement"
+          kind="urgent"
+          onCancel={() => setAsking(false)}
+          onSubmit={async (v) => {
+            await client.deleteAccount(v.password!);
+            removeExport();
+            await disableNotifications().catch(() => undefined);
+            router.dismissTo('/');
+            Alert.alert(
+              'Compte supprimé',
+              "Vos données sont effacées de DiaBrain et de ce téléphone. Vos autres appareils effacent leur copie à leur prochaine connexion, sauf la carte d'urgence : supprimez-la depuis leurs réglages.",
+            );
+          }}
+        />
+      ) : (
+        <Button label="Supprimer mon compte" onPress={() => setAsking(true)} />
+      )}
     </Panel>
   );
 }

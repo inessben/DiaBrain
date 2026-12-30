@@ -12,7 +12,8 @@ les variables d'environnement et est validée au démarrage par `apps/api/src/co
 | Production    | `production`  | `production` | Postgres managé HDS        | S3 HDS, SSE KMS           | Gestionnaire de secrets |
 
 `NODE_ENV=production` active les contrôles stricts : secrets d'exemple refusés, secret JWT de
-64 caractères au moins, CORS en HTTPS uniquement, chiffrement S3 obligatoire. Staging tourne
+64 caractères au moins, CORS en HTTPS uniquement, chiffrement S3 obligatoire, e-mails réellement
+envoyés (`MAIL_TRANSPORT=brevo`). Staging tourne
 donc avec les mêmes garanties que la production, sans jamais partager ses données ni ses
 secrets.
 
@@ -80,6 +81,12 @@ Exigences d'hébergement (données de santé) :
   de `JWT_ACCESS_SECRET` : déconnecte les jetons d'accès en cours (15 min au plus).
 - `TRUST_PROXY=true` derrière un load balancer, pour que la limite de débit voie la vraie IP.
 - Sauvegardes chiffrées de la base, avec restauration testée régulièrement.
+
+## Site web
+
+`pnpm --filter @diabrain/web build` demande `NEXT_PUBLIC_API_URL` et, dès que l'API est en HTTPS,
+`STORAGE_PUBLIC_URL` (origine des URL signées du stockage). La CSP est fixée à la compilation : une
+image par environnement. Ne pas lancer `next build` seul, `scripts/csp.mjs` doit passer après.
 
 ## Variables
 

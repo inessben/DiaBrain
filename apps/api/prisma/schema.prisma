@@ -196,6 +196,8 @@ model EmergencyContact {
   name         String
   relationship String?
   phone        String
+
+  @@index([cardId])
 }
 
 /// Lien d'accès rapide à la carte d'urgence, sans compte (QR code). Seule l'empreinte du
@@ -311,6 +313,7 @@ model BagItem {
   updatedAt        DateTime    @updatedAt
 
   @@index([bagId])
+  @@index([supplyItemId])
 }
 
 enum ReminderKind {
@@ -341,6 +344,7 @@ model Reminder {
 
   @@unique([profileId, sourceType, sourceId, kind])
   @@index([profileId, active])
+  @@index([active, firstAt])
 }
 
 /// DiaTravel : organisation des déplacements.
@@ -359,6 +363,7 @@ model Trip {
   updatedAt      DateTime @updatedAt
 
   @@index([profileId])
+  @@index([bagId])
 }
 
 enum DocumentKind {
@@ -538,6 +543,8 @@ model ProfileTransfer {
 
   @@index([profileId, status])
   @@index([toEmail, status])
+  @@index([fromUserId])
+  @@index([toUserId])
 }
 
 enum SubscriptionProvider {
@@ -864,6 +871,8 @@ model PushDevice {
   userId       String
   user         User                   @relation(fields: [userId], references: [id], onDelete: Cascade)
   platform     PushPlatform
+  /// Famille de sessions qui l'a inscrit : révoquer la session supprime l'inscription.
+  sessionId    String?
   tokenHash    String                 @unique @db.Char(64)
   tokenSealed  String
   label        String?
@@ -879,6 +888,7 @@ model PushDevice {
   deliveries   NotificationDelivery[]
 
   @@index([userId])
+  @@index([sessionId])
 }
 
 /// Notification de l'application (boîte de réception) : le titre peut évoquer la santé,
@@ -901,6 +911,7 @@ model Notification {
 
   @@index([userId, createdAt])
   @@index([userId, readAt])
+  @@index([profileId])
 }
 
 enum DeliveryStatus {
@@ -925,6 +936,7 @@ model NotificationDelivery {
 
   @@unique([notificationId, deviceId])
   @@index([status, nextAttemptAt])
+  @@index([deviceId])
 }
 
 /// E-mails transactionnels en attente de renvoi après un échec du fournisseur. Le message

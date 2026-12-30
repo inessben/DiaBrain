@@ -2,13 +2,12 @@ import {
   brainActions,
   emergencyCardGaps,
   expiryStatus,
-  hasFeature,
+  firstOngoingEndDate,
   type BrainInput,
 } from '@diabrain/core';
 import type { PrismaClient } from '@prisma/client';
 import { fromDb } from '../../lib/enums.js';
-import { planRequired } from '../../lib/errors.js';
-import { planOf, type AccessService, type ProfileScope } from '../../services/access.js';
+import type { AccessService, ProfileScope } from '../../services/access.js';
 import { presentBag } from '../bags/service.js';
 import { reminderAgenda } from '../reminders/service.js';
 import { presentSupply } from '../supplies/service.js';
@@ -35,41 +34,23 @@ export class BrainService {
 
   /**
    * Mode parent : synthèse de chaque enfant suivi, qu'il soit géré par ce compte ou partagé
-   * avec lui en tant que tuteur (rôle guardian dans DiaCircle, ex. co-parent).
+   * avec lui en tant que tuteur (rôle guardian dans DiaCircle, ex. co-parent). Après un retour
+   * à l'offre gratuite, la vue reste consultable (`access.canWrite` passe à faux).
    */
   async parentOverview(userId: string, now = new Date()) {
-    const user = await this.db.user.findUniqueOrThrow({
-      where: { id: userId },
-      select: { plan: true, planExpiresAt: true },
-    });
-    const [own, shared] = await Promise.all([
-      this.db.profile.findMany({
-        where: { ownerId: userId, isManagedChild: true },
-        select: { id: true },
-        orderBy: { createdAt: 'asc' },
-      }),
-      this.db.circleMember.findMany({
-        where: {
-          userId,
-          role: 'GUARDIAN',
-          acceptedAt: { not: null },
-          revokedAt: null,
-          profile: { isManagedChild: true },
-        },
-        select: { profileId: true },
-      }),
-    ]);
-    if (own.length > 0 && !hasFeature(planOf(user), 'parent-mode')) {
-      throw planRequired('Le Mode parent fait partie de DiaBrain+.');
-    }
-    const ids = [...own.map((p) => p.id), ...shared.map((s) => s.profileId)];
-    const children = [];
-    for (const id of ids) {
-      try {
-        const s = await this.summary(userId, id, now);
+    const scopes = (await this.access.scopes(userId, now)).filter(
+      (s) => s.isManagedChild && (s.isOwner || s.role === 'guardian'),
+    );
+    await this.access.recordRead(
+      userId,
+      scopes.filter((s) => !s.isOwner).map((s) => s.profileId),
+    );
+    const children = await Promise.all(
+      scopes.map(async (scope) => {
+        const s = await this.build(scope, now);
         const schoolBag = s.bags?.find((b) => b.activity === 'school');
         const schoolPlan = s.documents?.find((d) => d.kind === 'school-plan');
-        children.push({
+        return {
           profile: s.profile,
           access: s.access,
           actions: s.actions,
@@ -86,11 +67,9 @@ export class BrainService {
                   : 'missing',
           },
           emergencyCard: s.emergencyCard,
-        });
-      } catch {
-        // Partage devenu inaccessible (offre du titulaire) : l'enfant est simplement omis.
-      }
-    }
+        };
+      }),
+    );
     return { children };
   }
 
@@ -119,7 +98,7 @@ export class BrainService {
         can('reminders') ? this.db.reminder.findMany({ where: { profileId, active: true } }) : null,
         can('dia-travel')
           ? this.db.trip.findFirst({
-              where: { profileId, endDate: { gte: now } },
+              where: { profileId, endDate: { gte: firstOngoingEndDate(now) } },
               orderBy: { startDate: 'asc' },
             })
           : undefined,
@@ -215,7 +194,7 @@ export class BrainService {
           : { next: null };
     // Les rappels automatiques reprennent des alertes déjà listées (stocks, documents) : on ne
     // garde que les rappels manuels pour les actions, mais l'agenda les montre tous.
-    const agenda = reminders ? reminderAgenda(reminders, now, 7, 10) : null;
+    const agenda = reminders ? reminderAgenda(reminders, now, 7, 10, scope.timeZone) : null;
     const overdue =
       reminders
         ?.filter((r) => !r.sourceType && !r.rrule && r.firstAt <= now)

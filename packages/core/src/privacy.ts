@@ -1,5 +1,6 @@
 import { z } from 'zod';
 import { TERMS_VERSION } from './schemas/auth.js';
+import { dateSchema } from './schemas/common.js';
 
 /**
  * Protection des données (RGPD, hébergement HDS) : finalités soumises à consentement,
@@ -73,7 +74,7 @@ export type ConsentUpdateInput = z.infer<typeof consentUpdateSchema>;
 
 /** Journal d'accès : pagination par date décroissante. */
 export const accessLogQuerySchema = z.object({
-  before: z.coerce.date().optional(),
+  before: dateSchema.optional(),
   limit: z.coerce.number().int().min(1).max(200).default(50),
 });
 

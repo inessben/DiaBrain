@@ -1,5 +1,5 @@
 import { nextOccurrences } from '@diabrain/core';
-import type { Reminder } from './entities.js';
+import { timeZoneOf, type ProfileScope, type Reminder } from './entities.js';
 
 const DAY_MS = 24 * 60 * 60 * 1000;
 /** iOS garde 64 notifications programmées par application : marge pour les autres usages. */
@@ -26,6 +26,7 @@ export interface LocalReminderCoverage {
 export function planLocalReminders(
   reminders: readonly Reminder[],
   now: Date,
+  scope: readonly ProfileScope[] = [],
 ): { items: LocalReminder[]; coverage: LocalReminderCoverage } {
   const horizon = new Date(now.getTime() + LOCAL_REMINDER_DAYS * DAY_MS);
   const active = reminders.filter((r) => r.active);
@@ -35,6 +36,7 @@ export function planLocalReminders(
         from: new Date(now.getTime() + 1),
         to: horizon,
         limit: MAX_LOCAL_REMINDERS + 1,
+        timeZone: timeZoneOf(scope, r.profileId),
       }).map((at) => ({
         id: `reminder:${r.id}:${at.toISOString()}`,
         reminderId: r.id,

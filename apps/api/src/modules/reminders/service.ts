@@ -1,5 +1,6 @@
 import { nextOccurrence, nextOccurrences, type ReminderInput } from '@diabrain/core';
 import type { PrismaClient, Reminder, ReminderKind } from '@prisma/client';
+import type { Db } from '../../lib/db.js';
 import { mapEnums, toDb } from '../../lib/enums.js';
 import { badRequest, notFound } from '../../lib/errors.js';
 import type { AccessService } from '../../services/access.js';
@@ -14,13 +15,13 @@ function toData(input: Partial<ReminderInput>) {
 }
 
 /** `automatic` : rappel créé par DiaBrain depuis un autre module (source = objet d'origine). */
-export function presentReminder(r: Reminder, now = new Date()) {
+export function presentReminder(r: Reminder, timeZone: string, now = new Date()) {
   const { sourceType, sourceId, ...rest } = r;
   return {
     ...mapEnums(rest, ['kind']),
     automatic: sourceType !== null,
     source: sourceType && sourceId ? { type: sourceType, id: sourceId } : null,
-    nextAt: r.active ? nextOccurrence(r.firstAt, r.rrule, now) : null,
+    nextAt: r.active ? nextOccurrence(r.firstAt, r.rrule, now, timeZone) : null,
   };
 }
 
@@ -33,6 +34,7 @@ export function reminderAgenda(
   now: Date,
   days: number,
   limit: number,
+  timeZone: string,
 ) {
   const item = (r: Reminder, at: Date, overdue: boolean) => ({
     reminderId: r.id,
@@ -50,7 +52,9 @@ export function reminderAgenda(
   const to = new Date(now.getTime() + days * DAY_MS);
   const next = active
     .flatMap((r) =>
-      nextOccurrences(r.firstAt, r.rrule, { from: now, to, limit }).map((at) => item(r, at, false)),
+      nextOccurrences(r.firstAt, r.rrule, { from: now, to, limit, timeZone }).map((at) =>
+        item(r, at, false),
+      ),
     )
     .sort((a, b) => a.at.getTime() - b.at.getTime());
   return [...overdue, ...next].slice(0, limit);
@@ -66,13 +70,13 @@ export class ReminderService {
   ) {}
 
   async list(userId: string, profileId: string) {
-    await this.access.profile(userId, profileId, 'reminders', 'read');
+    const { timeZone } = await this.access.profile(userId, profileId, 'reminders', 'read');
     const reminders = await this.db.reminder.findMany({
       where: { profileId },
       orderBy: { firstAt: 'asc' },
     });
     const now = new Date();
-    return reminders.map((r) => presentReminder(r, now));
+    return reminders.map((r) => presentReminder(r, timeZone, now));
   }
 
   /**
@@ -84,17 +88,23 @@ export class ReminderService {
     profileId: string,
     { days, limit }: { days: number; limit: number },
   ) {
-    await this.access.profile(userId, profileId, 'reminders', 'read');
+    const { timeZone } = await this.access.profile(userId, profileId, 'reminders', 'read');
     const reminders = await this.db.reminder.findMany({ where: { profileId, active: true } });
-    return reminderAgenda(reminders, new Date(), days, limit);
+    return reminderAgenda(reminders, new Date(), days, limit, timeZone);
   }
 
   async create(userId: string, profileId: string, input: ReminderInput) {
-    const { plan, ownerId } = await this.access.profile(userId, profileId, 'reminders', 'write');
-    if (input.active) await this.quotas.assert(plan, 'maxActiveReminders', { ownerId, profileId });
-    const reminder = await this.db.reminder.create({
-      data: { ...input, kind: toDb<ReminderKind>(input.kind), profileId },
-    });
+    const { plan, ownerId, timeZone } = await this.access.profile(
+      userId,
+      profileId,
+      'reminders',
+      'write',
+    );
+    const create = (db: Db) =>
+      db.reminder.create({ data: { ...input, kind: toDb<ReminderKind>(input.kind), profileId } });
+    const reminder = input.active
+      ? await this.quotas.reserve(plan, 'maxActiveReminders', { ownerId, profileId }, create)
+      : await create(this.db);
     await this.audit.record({
       actorId: userId,
       profileId,
@@ -102,11 +112,16 @@ export class ReminderService {
       entity: 'Reminder',
       entityId: reminder.id,
     });
-    return presentReminder(reminder);
+    return presentReminder(reminder, timeZone);
   }
 
   async update(userId: string, profileId: string, id: string, input: Partial<ReminderInput>) {
-    const { plan, ownerId } = await this.access.profile(userId, profileId, 'reminders', 'write');
+    const { plan, ownerId, timeZone } = await this.access.profile(
+      userId,
+      profileId,
+      'reminders',
+      'write',
+    );
     const current = await this.find(profileId, id);
     if (current.sourceType && input.kind && toDb(input.kind) !== current.kind) {
       throw badRequest(
@@ -114,10 +129,11 @@ export class ReminderService {
         "Le type d'un rappel automatique ne peut pas changer.",
       );
     }
-    if (!current.sourceType && input.active && !current.active) {
-      await this.quotas.assert(plan, 'maxActiveReminders', { ownerId, profileId });
-    }
-    const reminder = await this.db.reminder.update({ where: { id }, data: toData(input) });
+    const update = (db: Db) => db.reminder.update({ where: { id }, data: toData(input) });
+    const reminder =
+      !current.sourceType && input.active && !current.active
+        ? await this.quotas.reserve(plan, 'maxActiveReminders', { ownerId, profileId }, update)
+        : await update(this.db);
     await this.audit.record({
       actorId: userId,
       profileId,
@@ -125,7 +141,7 @@ export class ReminderService {
       entity: 'Reminder',
       entityId: id,
     });
-    return presentReminder(reminder);
+    return presentReminder(reminder, timeZone);
   }
 
   async delete(userId: string, profileId: string, id: string) {

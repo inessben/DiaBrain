@@ -6,6 +6,7 @@ import {
   type ProfileInput,
 } from '@diabrain/core';
 import type { BeneficiaryKind as DbKind, Prisma, PrismaClient, Profile } from '@prisma/client';
+import type { Tx } from '../../lib/db.js';
 import { fromDb, toDb } from '../../lib/enums.js';
 import { conflict, notFound, planRequired } from '../../lib/errors.js';
 import type { ObjectStorage } from '../../lib/storage/types.js';
@@ -61,18 +62,23 @@ export class ProfileService {
     if (kind !== 'self' && !hasFeature(plan, 'parent-mode')) {
       throw planRequired(PARENT_MODE_REQUIRED);
     }
-    if (kind === 'self' && (await this.hasSelf(userId))) {
-      throw conflict('SELF_EXISTS', 'Votre compte a déjà son propre profil.');
-    }
-    await this.quotas.assert(plan, 'maxProfiles', { ownerId: userId });
     const { kind: _kind, isManagedChild: _child, ...fields } = input;
-    const profile = await this.db.profile.create({
-      data: {
-        ...fields,
-        ownerId: userId,
-        kind: toDb<DbKind>(kind),
-        isManagedChild: kind === 'child',
-      },
+    const profile = await this.db.$transaction(async (tx) => {
+      await this.quotas.lock(tx, 'maxProfiles', { ownerId: userId });
+      if (kind === 'self') await this.assertNoSelf(userId, tx);
+      this.quotas.check(
+        plan,
+        'maxProfiles',
+        await this.quotas.used('maxProfiles', { ownerId: userId }, tx),
+      );
+      return tx.profile.create({
+        data: {
+          ...fields,
+          ownerId: userId,
+          kind: toDb<DbKind>(kind),
+          isManagedChild: kind === 'child',
+        },
+      });
     });
     await this.audit.record({
       actorId: userId,
@@ -105,16 +111,19 @@ export class ProfileService {
     if (kind && kind !== access.kind) {
       // Requalifier un bénéficiaire (soi-même, enfant, proche) reste l'affaire du titulaire.
       if (!access.isOwner) await this.access.profile(userId, profileId, 'my-brain', 'owner');
-      if (kind === 'self' && (await this.hasSelf(access.ownerId))) {
-        throw conflict('SELF_EXISTS', 'Votre compte a déjà son propre profil.');
-      }
       if (kind !== 'self' && !hasFeature(access.plan, 'parent-mode')) {
         throw planRequired(PARENT_MODE_REQUIRED);
       }
       data.kind = toDb<DbKind>(kind);
       data.isManagedChild = kind === 'child';
     }
-    const profile = await this.db.profile.update({ where: { id: profileId }, data });
+    const profile = await this.db.$transaction(async (tx) => {
+      if (data.kind === 'SELF') {
+        await this.quotas.lock(tx, 'maxProfiles', { ownerId: access.ownerId });
+        await this.assertNoSelf(access.ownerId, tx);
+      }
+      return tx.profile.update({ where: { id: profileId }, data });
+    });
     await this.audit.record({
       actorId: userId,
       profileId,
@@ -146,8 +155,10 @@ export class ProfileService {
     });
   }
 
-  private async hasSelf(ownerId: string) {
-    return (await this.db.profile.count({ where: { ownerId, kind: 'SELF' } })) > 0;
+  private async assertNoSelf(ownerId: string, tx: Tx) {
+    if (await tx.profile.count({ where: { ownerId, kind: 'SELF' } })) {
+      throw conflict('SELF_EXISTS', 'Votre compte a déjà son propre profil.');
+    }
   }
 
   async getEmergencyCard(userId: string, profileId: string) {

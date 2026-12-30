@@ -10,6 +10,7 @@
  */
 import { z } from 'zod';
 import { isCountryCode } from './regions.js';
+import { dateSchema } from './schemas/common.js';
 import { SUPPLY_CATEGORIES } from './schemas/stock.js';
 
 export const DEVICE_KINDS = [
@@ -88,7 +89,7 @@ export const countryCodeSchema = z
   .refine(isCountryCode, 'Code pays ISO 3166-1 alpha-2 inconnu.');
 
 const slug = z.string().regex(/^[a-z0-9]+(?:-[a-z0-9]+)*$/, 'Identifiant en kebab-case.');
-const isoDate = z.coerce.date();
+const isoDate = dateSchema;
 const sourceRef = slug.describe('Identifiant d’une source du jeu de données');
 
 /** Jeu de données du catalogue (fichier versionné, relu par revue de code, puis importé). */
@@ -364,8 +365,8 @@ export const profileDeviceSchema = z.object({
   model: z.string().trim().min(1).max(150).optional(),
   /** Version logicielle ou firmware lue sur l'appareil par l'utilisateur. */
   softwareVersion: z.string().trim().min(1).max(50).optional(),
-  startedAt: z.coerce.date().optional(),
-  endedAt: z.coerce.date().optional(),
+  startedAt: dateSchema.optional(),
+  endedAt: dateSchema.optional(),
   notes: z.string().trim().max(2000).optional(),
 });
 export type ProfileDeviceInput = z.infer<typeof profileDeviceSchema>;

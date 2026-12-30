@@ -27,6 +27,19 @@ export function Field({ label, hint, ...input }: FieldProps) {
   );
 }
 
+export const Password = ({ fresh = false }) => (
+  <Field
+    label={fresh ? 'Nouveau mot de passe' : 'Mot de passe'}
+    name="password"
+    type="password"
+    required
+    minLength={fresh ? 12 : undefined}
+    maxLength={128}
+    autoComplete={fresh ? 'new-password' : 'current-password'}
+    hint={fresh ? '12 caractères au minimum. Une phrase convient très bien.' : undefined}
+  />
+);
+
 export function SelectField({
   label,
   name,
@@ -77,11 +90,13 @@ const useInteractive = () =>
 /** Formulaire : envoi en cours, erreur annoncée, valeurs conservées en cas d'échec. */
 export function Form({
   submit,
+  kind = 'primary',
   onSubmit,
   onCancel,
   children,
 }: {
   submit: string;
+  kind?: 'primary' | 'urgent';
   onSubmit: (data: FormData) => Promise<unknown>;
   onCancel?: () => void;
   children: ReactNode;
@@ -112,7 +127,7 @@ export function Form({
         </p>
       )}
       <div className="form__actions">
-        <button type="submit" className="button button--primary" disabled={busy || !interactive}>
+        <button type="submit" className={`button button--${kind}`} disabled={busy || !interactive}>
           {busy ? 'Un instant' : submit}
         </button>
         {onCancel && (

@@ -1,6 +1,7 @@
 import { z } from 'zod';
 import { NOTIFICATION_CATEGORIES } from '../notifications.js';
 import type { FeatureId } from '../features.js';
+import { dateSchema } from './common.js';
 
 /**
  * Synchronisation des appareils : entités synchronisées et fonctionnalité qui en règle
@@ -53,7 +54,7 @@ export type PushDeviceInput = z.infer<typeof pushDeviceSchema>;
  * rappel modifié ailleurs change de version et repasse donc par le push.
  */
 export const localRemindersSchema = z.object({
-  until: z.coerce.date(),
+  until: dateSchema,
   reminders: z
     .record(z.string().max(64), z.string().max(40))
     .refine((r) => Object.keys(r).length <= 1000, 'Trop de rappels.'),
@@ -70,6 +71,6 @@ export const notificationListSchema = z.object({
     .enum(['true', 'false'])
     .transform((v) => v === 'true')
     .optional(),
-  before: z.coerce.date().optional(),
+  before: dateSchema.optional(),
   limit: z.coerce.number().int().min(1).max(100).default(30),
 });

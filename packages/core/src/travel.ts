@@ -22,6 +22,10 @@ export function tripDays(start: Date, end: Date): number {
   return Math.max(1, Math.round((endDay - startDay) / DAY_MS) + 1);
 }
 
+/** Un voyage compte jusqu'à son dernier jour inclus (`endDate` est la date, à minuit UTC). */
+export const firstOngoingEndDate = (now: Date) =>
+  new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), now.getUTCDate()));
+
 export function unitsToPack({ tripDays, daysPerUnit, spareUnits = 0 }: PackingNeedInput): number {
   if (tripDays <= 0 || daysPerUnit <= 0) throw new Error('Durées invalides.');
   return Math.ceil(tripDays / daysPerUnit) + Math.max(0, spareUnits);

@@ -1,10 +1,11 @@
-import { FEATURE_IDS } from '@diabrain/core';
+import { FEATURE_IDS, dateSchema } from '@diabrain/core';
 import type { FastifyInstance } from 'fastify';
 import { z } from 'zod';
 import { profileParams } from '../profiles/routes.js';
 
 const query = z.object({
-  before: z.coerce.date().optional(),
+  before: dateSchema.optional(),
+  cursor: z.string().max(100).optional(),
   limit: z.coerce.number().int().min(1).max(100).default(50),
   feature: z.enum(FEATURE_IDS).optional(),
 });

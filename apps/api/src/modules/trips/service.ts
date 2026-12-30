@@ -9,6 +9,7 @@ import {
   type TripInput,
 } from '@diabrain/core';
 import type { PrismaClient, Trip } from '@prisma/client';
+import { lockRow, type Db } from '../../lib/db.js';
 import { fromDb } from '../../lib/enums.js';
 import { badRequest, notFound } from '../../lib/errors.js';
 import type { AccessService, ProfileScope } from '../../services/access.js';
@@ -157,7 +158,8 @@ export class TripService {
     const plan = await computeTravelPlan(this.db, scope, trip);
 
     trip = await this.db.$transaction(async (tx) => {
-      let bagId = trip.bagId;
+      await lockRow(tx, 'Trip', id);
+      let { bagId } = await this.find(profileId, id, tx);
       if (!bagId) {
         const bag = await tx.bag.create({
           data: {
@@ -208,8 +210,8 @@ export class TripService {
     return { trip: presentTrip(trip), plan: await computeTravelPlan(this.db, scope, trip) };
   }
 
-  private async find(profileId: string, id: string) {
-    const trip = await this.db.trip.findFirst({ where: { id, profileId } });
+  private async find(profileId: string, id: string, db: Db = this.db) {
+    const trip = await db.trip.findFirst({ where: { id, profileId } });
     if (!trip) throw notFound();
     return trip;
   }

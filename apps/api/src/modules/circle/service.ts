@@ -1,4 +1,5 @@
 import {
+  FEATURE_IDS,
   memberLevel,
   normalizeShare,
   permissionMap,
@@ -8,10 +9,11 @@ import {
 } from '@diabrain/core';
 import type { CircleMember, CircleRole as DbCircleRole, PrismaClient } from '@prisma/client';
 import type { Env } from '../../config/env.js';
+import type { Db } from '../../lib/db.js';
 import { fromDb, toDb } from '../../lib/enums.js';
 import { badRequest, notFound } from '../../lib/errors.js';
 import type { Mailer } from '../../lib/mail.js';
-import { planOf, type AccessService } from '../../services/access.js';
+import { SHARING_OWNER, planOf, sharingActive, type AccessService } from '../../services/access.js';
 import type { AuditService } from '../../services/audit.js';
 import type { EventBus } from '../../services/events.js';
 import { displayName, verifiedUser } from '../../services/identity.js';
@@ -108,11 +110,6 @@ export class CircleService {
       throw badRequest('SELF_INVITE', 'Vous ne pouvez pas vous inviter vous-même.');
     }
 
-    const used = await this.db.circleMember.count({
-      where: { profileId, ...activeWhere(), NOT: { invitedEmail: email } },
-    });
-    this.quotas.check(plan, 'maxCircleMembers', used);
-
     const share = normalizeShare(input);
     const data = {
       role: toDb<DbCircleRole>(input.role),
@@ -123,10 +120,18 @@ export class CircleService {
       userId: recipientId,
       acceptedAt: recipientId ? new Date() : null,
     };
-    const member = await this.db.circleMember.upsert({
-      where: { profileId_invitedEmail: { profileId, invitedEmail: email } },
-      create: { ...data, profileId, invitedEmail: email },
-      update: { ...data, revokedAt: null },
+    const member = await this.db.$transaction(async (tx) => {
+      await this.quotas.lock(tx, 'maxCircleMembers', { ownerId: userId, profileId });
+      // Réinviter la même adresse remplace son partage : elle ne compte pas deux fois.
+      const used = await tx.circleMember.count({
+        where: { profileId, ...activeWhere(), NOT: { invitedEmail: email } },
+      });
+      this.quotas.check(plan, 'maxCircleMembers', used);
+      return tx.circleMember.upsert({
+        where: { profileId_invitedEmail: { profileId, invitedEmail: email } },
+        create: { ...data, profileId, invitedEmail: email },
+        update: { ...data, revokedAt: null },
+      });
     });
     await this.audit.record({
       actorId: userId,
@@ -157,7 +162,7 @@ export class CircleService {
   }
 
   async update(userId: string, profileId: string, id: string, input: Partial<CircleUpdateInput>) {
-    await this.access.profile(userId, profileId, 'dia-circle', 'owner');
+    const { plan } = await this.access.profile(userId, profileId, 'dia-circle', 'owner');
     const current = await this.find(profileId, id);
     const role = input.role ?? fromDb<CircleRole>(current.role);
     const sharedFeatures = (input.sharedFeatures ??
@@ -179,14 +184,23 @@ export class CircleService {
         'Une fonctionnalité modifiable doit aussi être partagée.',
       );
     }
-    const member = await this.db.circleMember.update({
-      where: { id },
-      data: {
-        role: toDb<DbCircleRole>(role),
-        ...normalizeShare({ role, sharedFeatures, writeFeatures }),
-        ...(input.expiresAt !== undefined && { expiresAt: input.expiresAt }),
-      },
-    });
+    const now = new Date();
+    const isPast = (d: Date | null) => d !== null && d <= now;
+    // Prolonger un partage échu le rend de nouveau actif : il reprend une place dans le quota.
+    const revived =
+      isPast(current.expiresAt) && input.expiresAt !== undefined && !isPast(input.expiresAt);
+    const save = (db: Db) =>
+      db.circleMember.update({
+        where: { id },
+        data: {
+          role: toDb<DbCircleRole>(role),
+          ...normalizeShare({ role, sharedFeatures, writeFeatures }),
+          ...(input.expiresAt !== undefined && { expiresAt: input.expiresAt }),
+        },
+      });
+    const member = revived
+      ? await this.quotas.reserve(plan, 'maxCircleMembers', { ownerId: userId, profileId }, save)
+      : await save(this.db);
     await this.audit.record({
       actorId: userId,
       profileId,
@@ -225,7 +239,13 @@ export class CircleService {
   async activity(userId: string, profileId: string) {
     await this.access.profile(userId, profileId, 'dia-circle', 'owner');
     const logs = await this.db.auditLog.findMany({
-      where: { profileId, action: { in: ['read-shared', 'write-shared'] } },
+      where: {
+        profileId,
+        action: { in: ['read-shared', 'write-shared'] },
+        // Les téléchargements du titulaire sont tracés eux aussi ; ici, on montre les proches.
+        NOT: { actorId: userId },
+        entity: { in: [...FEATURE_IDS] },
+      },
       orderBy: { createdAt: 'desc' },
       take: ACTIVITY_LIMIT,
     });
@@ -319,7 +339,8 @@ export class CircleService {
 
   /**
    * Vue d'ensemble du partage : ce que je partage (par bénéficiaire) et ce qui m'est partagé,
-   * avec les droits effectifs. Un partage est « suspendu » quand le titulaire n'a plus DiaBrain+.
+   * avec les droits effectifs. Un partage est « suspendu » quand le titulaire n'a plus DiaBrain+
+   * ou a retiré son consentement.
    */
   async overview(userId: string) {
     const now = new Date();
@@ -340,7 +361,7 @@ export class CircleService {
             select: {
               id: true,
               firstName: true,
-              owner: { select: { email: true, firstName: true, plan: true, planExpiresAt: true } },
+              owner: { select: SHARING_OWNER },
             },
           },
         },
@@ -357,8 +378,9 @@ export class CircleService {
         const plan = planOf(m.profile.owner, now);
         const role = fromDb<CircleRole>(m.role);
         const expired = !!m.expiresAt && m.expiresAt <= now;
+        const active = !expired && sharingActive(m.profile.owner, now);
         const permissions = permissionMap((f) =>
-          expired ? 'none' : memberLevel(plan, f, { ...m, role }),
+          active ? memberLevel(plan, f, { ...m, role }) : 'none',
         );
         return {
           membershipId: m.id,
@@ -369,7 +391,7 @@ export class CircleService {
           expiresAt: m.expiresAt,
           status: expired
             ? ('expired' as const)
-            : plan === 'plus'
+            : active
               ? ('active' as const)
               : ('suspended' as const),
           permissions,

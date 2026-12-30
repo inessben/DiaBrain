@@ -32,36 +32,43 @@ export function createJobs(services: Services, db: PrismaClient, env: Env): Job[
       intervalMs: 60 * 60_000,
       run: async () => {
         const now = Date.now();
-        const [abandoned, syncPurged, outboxPurged, idempotency, deliveries, notifications, mails] =
-          await Promise.all([
-            services.documents.cleanupAbandoned(
-              new Date(now - env.UPLOAD_ABANDON_HOURS * 3600_000),
-            ),
-            services.sync.purge(new Date(now)),
-            services.events.purge(new Date(now - 7 * DAY_MS)),
-            db.idempotencyRecord
-              .deleteMany({ where: { expiresAt: { lt: new Date(now) } } })
-              .then((r) => r.count),
-            db.notificationDelivery
-              .deleteMany({
-                where: {
-                  status: { in: ['SENT', 'DEAD'] },
-                  notification: { createdAt: { lt: new Date(now - 30 * DAY_MS) } },
-                },
-              })
-              .then((r) => r.count),
-            db.notification
-              .deleteMany({ where: { readAt: { lt: new Date(now - 180 * DAY_MS) } } })
-              .then((r) => r.count),
-            db.mailQueue
-              .deleteMany({
-                where: {
-                  OR: [{ sentAt: { not: null } }, { deadAt: { not: null } }],
-                  createdAt: { lt: new Date(now - 7 * DAY_MS) },
-                },
-              })
-              .then((r) => r.count),
-          ]);
+        const [
+          abandoned,
+          syncPurged,
+          outboxPurged,
+          idempotency,
+          deliveries,
+          notifications,
+          mails,
+          sessions,
+        ] = await Promise.all([
+          services.documents.cleanupAbandoned(new Date(now - env.UPLOAD_ABANDON_HOURS * 3600_000)),
+          services.sync.purge(new Date(now)),
+          services.events.purge(new Date(now - 7 * DAY_MS)),
+          db.idempotencyRecord
+            .deleteMany({ where: { expiresAt: { lt: new Date(now) } } })
+            .then((r) => r.count),
+          db.notificationDelivery
+            .deleteMany({
+              where: {
+                status: { in: ['SENT', 'DEAD'] },
+                notification: { createdAt: { lt: new Date(now - 30 * DAY_MS) } },
+              },
+            })
+            .then((r) => r.count),
+          db.notification
+            .deleteMany({ where: { readAt: { lt: new Date(now - 180 * DAY_MS) } } })
+            .then((r) => r.count),
+          db.mailQueue
+            .deleteMany({
+              where: {
+                OR: [{ sentAt: { not: null } }, { deadAt: { not: null } }],
+                createdAt: { lt: new Date(now - 7 * DAY_MS) },
+              },
+            })
+            .then((r) => r.count),
+          services.auth.purgeExpired(new Date(now)),
+        ]);
         return {
           abandoned,
           syncPurged,
@@ -70,6 +77,7 @@ export function createJobs(services: Services, db: PrismaClient, env: Env): Job[
           deliveries,
           notifications,
           mails,
+          sessions,
         };
       },
     },

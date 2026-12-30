@@ -62,13 +62,19 @@ export class VaultService {
 
   async createUpload(userId: string, profileId: string, input: VaultUploadInput) {
     const { plan, ownerId } = await this.access.profile(userId, profileId, 'dia-vault', 'write');
-    // Quota par compte titulaire, tous profils confondus (envois en attente inclus).
-    await this.quotas.assert(plan, 'vaultStorageMb', { ownerId }, input.sizeBytes);
     // Clé opaque : aucun nom de fichier ni donnée personnelle dans le stockage.
     const storageKey = `profiles/${profileId}/${randomToken(24)}`;
-    const doc = await this.db.vaultDocument.create({
-      data: { ...input, kind: toDb<DocumentKind>(input.kind), profileId, storageKey },
-    });
+    // Quota par compte titulaire, tous profils confondus (envois en attente inclus).
+    const doc = await this.quotas.reserve(
+      plan,
+      'vaultStorageMb',
+      { ownerId },
+      (tx) =>
+        tx.vaultDocument.create({
+          data: { ...input, kind: toDb<DocumentKind>(input.kind), profileId, storageKey },
+        }),
+      input.sizeBytes,
+    );
     const upload = await this.storage.presignUpload(storageKey, {
       contentType: input.mimeType,
       contentLength: input.sizeBytes,
@@ -157,8 +163,10 @@ export class VaultService {
   async delete(userId: string, profileId: string, id: string) {
     await this.access.profile(userId, profileId, 'dia-vault', 'write');
     const doc = await this.find(profileId, id);
-    await this.db.vaultDocument.delete({ where: { id } });
+    // Fichier d'abord : si le stockage est en panne, le document reste listé et la suppression
+    // se refait, au lieu de laisser un fichier de santé que plus rien ne référence.
     await this.storage.delete([doc.storageKey]);
+    await this.db.vaultDocument.delete({ where: { id } });
     await this.audit.record({
       actorId: userId,
       profileId,

@@ -1,4 +1,4 @@
-import { listOf, planLocalReminders, type Reminder, type State } from '@diabrain/client';
+import { ApiError, listOf, planLocalReminders, type Reminder, type State } from '@diabrain/client';
 import { PUSH_TEXT } from '@diabrain/core';
 import Constants from 'expo-constants';
 import * as Device from 'expo-device';
@@ -117,14 +117,15 @@ export const refreshNotifications = () =>
   exclusive(async () => {
     const state = client.getState();
     if (state.status === 'loading') return;
-    if (state.status !== 'ready' || (await notificationState()) !== 'on') {
+    // Accord retiré : le service est suspendu, le téléphone ne sonne plus non plus.
+    if (state.status !== 'ready' || state.consentRequired || (await notificationState()) !== 'on') {
       await schedule([]);
       // Session terminée : la prochaine connexion déclarera de nouveau ce téléphone.
       if (state.status !== 'ready') await forgetRegistration();
       return;
     }
     const muted = await remindersMuted();
-    const plan = planLocalReminders(muted ? [] : remindersOf(state), new Date());
+    const plan = planLocalReminders(muted ? [] : remindersOf(state), new Date(), state.scope);
     await schedule(plan.items);
     try {
       const device = await registerPush();
@@ -136,7 +137,9 @@ export const refreshNotifications = () =>
         body: plan.coverage,
       });
       await deviceSettings.set('coverage', signature);
-    } catch {
+    } catch (err) {
+      // Inscription supprimée côté serveur : ce téléphone se déclarera de nouveau.
+      if (err instanceof ApiError && err.status === 404) await forgetRegistration();
       // Hors ligne ou push indisponible : les rappels programmés suffisent, nouvel essai ensuite.
     }
   });

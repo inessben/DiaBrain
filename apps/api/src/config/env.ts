@@ -53,8 +53,8 @@ const envSchema = z
     /** Adresse du client web : base des liens envoyés par e-mail. */
     APP_URL: z.string().url().default('http://localhost:3000'),
     /**
-     * Envoi des e-mails transactionnels. `log` : journalise le message (le lien n'est écrit
-     * qu'hors production) ; `memory` : boîte d'envoi en mémoire, pour les tests.
+     * Envoi des e-mails transactionnels. `log` : journalise le message, sans l'envoyer ;
+     * `memory` : boîte d'envoi en mémoire, pour les tests ; `brevo` : seul choix en production.
      */
     MAIL_TRANSPORT: z.enum(['log', 'memory', 'brevo']).default('log'),
     /** Clé d'API Brevo (fournisseur européen d'e-mails transactionnels), si MAIL_TRANSPORT=brevo. */
@@ -120,7 +120,9 @@ const envSchema = z
     if (env.S3_SSE === 'none') issue('S3_SSE', 'chiffrement au repos obligatoire');
     if (!env.S3_ACCESS_KEY || !env.S3_SECRET_KEY || PLACEHOLDER.test(env.S3_SECRET_KEY))
       issue('S3_SECRET_KEY', 'identifiants de stockage manquants ou d’exemple');
-    if (env.MAIL_TRANSPORT === 'memory') issue('MAIL_TRANSPORT', 'transport de test');
+    // `log` et `memory` n'envoient rien : vérification d'adresse et mot de passe oublié seraient muets.
+    if (env.MAIL_TRANSPORT !== 'brevo') issue('MAIL_TRANSPORT', 'envoi réel obligatoire (brevo)');
+    if (/\.local\b/.test(env.MAIL_FROM)) issue('MAIL_FROM', 'adresse d’expédition d’exemple');
     if (!env.APP_URL.startsWith('https://')) issue('APP_URL', 'HTTPS obligatoire');
     if (env.BILLING_WEBHOOK_SECRET && PLACEHOLDER.test(env.BILLING_WEBHOOK_SECRET))
       issue('BILLING_WEBHOOK_SECRET', 'secret d’exemple');

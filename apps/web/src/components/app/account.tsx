@@ -6,7 +6,7 @@ import { useRouter } from 'next/navigation';
 import { useEffect, useState, type ReactNode } from 'react';
 import { client, errorText, useDiaBrain } from '@/lib/diabrain';
 import { deviceName } from '@/lib/push';
-import { CheckField, Field, Form, optional, text } from './ui';
+import { CheckField, Field, Form, Password, optional, text } from './ui';
 
 function AccountPage({ title, children }: { title: string; children: ReactNode }) {
   return (
@@ -28,19 +28,6 @@ function useEnter() {
     if (status === 'ready') router.replace('/mon-espace');
   }, [status, router]);
 }
-
-const Password = ({ fresh = false }) => (
-  <Field
-    label={fresh ? 'Nouveau mot de passe' : 'Mot de passe'}
-    name="password"
-    type="password"
-    required
-    minLength={fresh ? 12 : undefined}
-    maxLength={128}
-    autoComplete={fresh ? 'new-password' : 'current-password'}
-    hint={fresh ? '12 caractères au minimum. Une phrase convient très bien.' : undefined}
-  />
-);
 
 const Email = () => (
   <Field

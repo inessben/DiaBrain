@@ -79,6 +79,12 @@ export async function authRoutes(app: FastifyInstance) {
 
   app.post('/auth/password/change', { ...authenticated, config }, async (req) => {
     const { currentPassword, newPassword } = changePasswordSchema.parse(req.body);
-    return auth.changePassword(req.user.sub, currentPassword, newPassword, client(req));
+    return auth.changePassword(
+      req.user.sub,
+      currentPassword,
+      newPassword,
+      client(req),
+      req.user.sid,
+    );
   });
 }

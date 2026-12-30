@@ -120,6 +120,10 @@ html[data-session='expired'] .presentation--urgent {
   margin-block: 12px;
 }
 
+.panel > p + .form {
+  margin-top: 20px;
+}
+
 /* ---------- Listes ---------- */
 
 .rows {
@@ -377,6 +381,10 @@ html[data-session='expired'] .presentation--urgent {
 
 .panel .notice {
   background: var(--surface);
+}
+
+.row .notice {
+  margin-top: 12px;
 }
 
 .notice--error {

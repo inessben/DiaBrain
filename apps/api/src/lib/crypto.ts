@@ -10,6 +10,14 @@ const scryptAsync = promisify(scrypt) as (
 
 // Paramètres scrypt (OWASP) : N=2^17, r=8, p=1.
 const PARAMS = { N: 2 ** 17, r: 8, p: 1, maxmem: 256 * 1024 * 1024 };
+
+/**
+ * Tests uniquement (`src/test/setup.ts`) : le coût de production, une demi-seconde par compte
+ * créé, représentait l'essentiel de la durée des suites. Aucune configuration ne l'expose.
+ */
+export function useCheapHashingForTests() {
+  PARAMS.N = 2 ** 12;
+}
 const KEY_LEN = 64;
 
 /** Format : scrypt$N$r$p$sel$empreinte (base64url), auto-descriptif pour faire évoluer les paramètres. */

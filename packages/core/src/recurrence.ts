@@ -1,7 +1,8 @@
 /**
  * Rappels : sous-ensemble de RRULE (RFC 5545) suffisant pour des routines d'organisation.
  * FREQ=DAILY|WEEKLY|MONTHLY|YEARLY ; INTERVAL ; COUNT ; UNTIL ; BYDAY (hebdomadaire).
- * Les calculs se font en UTC : l'heure de `firstAt` est conservée à chaque occurrence.
+ * L'heure de `firstAt` est conservée dans le fuseau donné (UTC par défaut) : « 8 h » reste 8 h
+ * après un changement d'heure.
  */
 export type RecurrenceFrequency = 'DAILY' | 'WEEKLY' | 'MONTHLY' | 'YEARLY';
 
@@ -10,6 +11,8 @@ export interface Recurrence {
   interval: number;
   count?: number;
   until?: Date;
+  /** UNTIL sans « Z » : heure du fuseau du rappel, et non instant UTC. */
+  untilIsLocal?: boolean;
   /** Jours de la semaine (0 = lundi … 6 = dimanche), pour FREQ=WEEKLY. */
   byDay?: number[];
 }
@@ -60,7 +63,10 @@ export function parseRRule(rule: string): Recurrence {
     recurrence.count = n;
   }
   const until = fields.get('UNTIL');
-  if (until !== undefined) recurrence.until = parseUntil(until);
+  if (until !== undefined) {
+    recurrence.until = parseUntil(until);
+    if (!until.endsWith('Z')) recurrence.untilIsLocal = true;
+  }
   if (recurrence.count && recurrence.until) throw new Error('COUNT et UNTIL sont exclusifs.');
 
   const byDay = fields.get('BYDAY');
@@ -80,6 +86,75 @@ export function isValidRRule(rule: string): boolean {
   } catch {
     return false;
   }
+}
+
+const formatters = new Map<string, Intl.DateTimeFormat>();
+function formatterOf(timeZone: string): Intl.DateTimeFormat {
+  let formatter = formatters.get(timeZone);
+  if (!formatter) {
+    formatter = new Intl.DateTimeFormat('en-US', {
+      timeZone,
+      hourCycle: 'h23',
+      year: 'numeric',
+      month: 'numeric',
+      day: 'numeric',
+      hour: 'numeric',
+      minute: 'numeric',
+      second: 'numeric',
+    });
+    formatters.set(timeZone, formatter);
+  }
+  return formatter;
+}
+
+/** Les fuseaux ne changent de décalage que sur un quart d'heure : un calcul par tranche suffit. */
+const QUARTER_MS = 15 * 60 * 1000;
+const MAX_OFFSETS = 100_000;
+const offsets = new Map<string, number>();
+
+/** Décalage du fuseau à cet instant (ms) : heure locale = UTC + décalage. */
+function offsetAt(ms: number, timeZone: string): number {
+  const start = Math.floor(ms / QUARTER_MS) * QUARTER_MS;
+  const key = `${timeZone}:${start}`;
+  let offset = offsets.get(key);
+  if (offset === undefined) {
+    // Intl est lent, et le worker relit tous les rappels chaque minute.
+    if (offsets.size >= MAX_OFFSETS) offsets.clear();
+    offset = readOffset(start, timeZone);
+    offsets.set(key, offset);
+  }
+  return offset;
+}
+
+function readOffset(ms: number, timeZone: string): number {
+  const p: Record<string, number> = {};
+  for (const { type, value } of formatterOf(timeZone).formatToParts(ms)) p[type] = Number(value);
+  // Certains moteurs écrivent minuit « 24 ».
+  const local = Date.UTC(p.year!, p.month! - 1, p.day!, p.hour! % 24, p.minute!, p.second!);
+  return local - ms;
+}
+
+/**
+ * Passage entre instants et heure locale (portée par les champs UTC d'une `Date`). Règles de la
+ * RFC 5545 : une heure qui n'existe pas (passage à l'heure d'été) est décalée d'autant, une heure
+ * qui existe deux fois désigne la première.
+ */
+function zone(timeZone: string | undefined) {
+  if (!timeZone || timeZone === 'UTC') {
+    return { toLocal: (d: Date) => d, toInstant: (d: Date) => d };
+  }
+  return {
+    toLocal: (d: Date) => new Date(d.getTime() + offsetAt(d.getTime(), timeZone)),
+    toInstant: (local: Date) => {
+      const ms = local.getTime();
+      const before = offsetAt(ms - DAY_MS, timeZone);
+      const after = offsetAt(ms + DAY_MS, timeZone);
+      if (before === after || offsetAt(ms - before, timeZone) === before) {
+        return new Date(ms - before);
+      }
+      return new Date(offsetAt(ms - after, timeZone) === after ? ms - after : ms - before);
+    },
+  };
 }
 
 /** Lundi = 0 … dimanche = 6. */
@@ -128,6 +203,8 @@ export interface OccurrenceWindow {
   to?: Date;
   /** Nombre maximal d'occurrences retournées. */
   limit?: number;
+  /** Fuseau IANA dans lequel l'heure du rappel est conservée. */
+  timeZone?: string;
 }
 
 const MAX_ITERATIONS = 100_000;
@@ -139,32 +216,48 @@ const MAX_ITERATIONS = 100_000;
 export function nextOccurrences(
   firstAt: Date,
   rrule: string | null | undefined,
-  { from, to, limit = 10 }: OccurrenceWindow,
+  { from, to, limit = 10, timeZone }: OccurrenceWindow,
 ): Date[] {
   const inWindow = (d: Date) => d >= from && (!to || d <= to);
   if (!rrule) return inWindow(firstAt) && limit > 0 ? [firstAt] : [];
 
   const r = parseRRule(rrule);
+  const { toLocal, toInstant } = zone(timeZone);
+  // Tout le calendrier se calcule en heure locale ; seules les dates retenues sont converties.
+  const first = toLocal(firstAt);
+  const localFrom = toLocal(from);
+  const until = r.until && r.untilIsLocal ? toInstant(r.until) : r.until;
   const out: Date[] = [];
   let index = 0;
-  let start = firstAt;
+  let start = first;
 
   // Saut direct pour DAILY / WEEKLY sans BYDAY (évite d'itérer sur des années d'occurrences).
   const fixedStep =
     r.freq === 'DAILY' ? DAY_MS : r.freq === 'WEEKLY' && !r.byDay?.length ? 7 * DAY_MS : 0;
-  if (fixedStep && from > firstAt) {
+  if (fixedStep && localFrom > first) {
     const stepMs = fixedStep * r.interval;
-    const skip = Math.max(0, Math.floor((from.getTime() - firstAt.getTime()) / stepMs) - 1);
+    const skip = Math.max(0, Math.floor((localFrom.getTime() - first.getTime()) / stepMs) - 1);
     index = skip;
-    start = new Date(firstAt.getTime() + skip * stepMs);
+    start = new Date(first.getTime() + skip * stepMs);
+  }
+
+  // Même saut pour les jours de semaine choisis, sauf avec COUNT (il faut alors tout compter) :
+  // on garde le jour et l'heure de départ, donc le même calendrier, quelques semaines avant.
+  if (r.freq === 'WEEKLY' && r.byDay?.length && r.count === undefined && localFrom > first) {
+    const stepMs = 7 * DAY_MS * r.interval;
+    const skip = Math.max(0, Math.floor((localFrom.getTime() - first.getTime()) / stepMs) - 1);
+    start = new Date(first.getTime() + skip * stepMs);
   }
 
   const gen = occurrences(start, r);
   for (let i = 0; i < MAX_ITERATIONS && out.length < limit; i++) {
-    const at = gen.next().value as Date;
+    const local = gen.next().value as Date;
     if (r.count !== undefined && index >= r.count) break;
     index++;
-    if (r.until && at > r.until) break;
+    // Un jour de marge couvre tout changement d'heure : inutile de convertir plus tôt.
+    if (local.getTime() < localFrom.getTime() - DAY_MS) continue;
+    const at = local.getTime() === first.getTime() ? firstAt : toInstant(local);
+    if (until && at > until) break;
     if (to && at > to) break;
     if (at >= from) out.push(at);
   }
@@ -176,6 +269,7 @@ export function nextOccurrence(
   firstAt: Date,
   rrule: string | null | undefined,
   from: Date = new Date(),
+  timeZone?: string,
 ): Date | null {
-  return nextOccurrences(firstAt, rrule, { from, limit: 1 })[0] ?? null;
+  return nextOccurrences(firstAt, rrule, { from, limit: 1, timeZone })[0] ?? null;
 }

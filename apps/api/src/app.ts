@@ -1,11 +1,12 @@
 import cors from '@fastify/cors';
 import helmet from '@fastify/helmet';
 import rateLimit from '@fastify/rate-limit';
-import { PrismaClient } from '@prisma/client';
+import type { PrismaClient } from '@prisma/client';
 import Fastify from 'fastify';
 import type { Env } from './config/env.js';
 import { createIntegrations, type Integrations } from './integrations.js';
 import { createJobs } from './jobs.js';
+import { createDb } from './lib/db.js';
 import { JobRunner } from './lib/job-runner.js';
 import { accountRoutes } from './modules/account/routes.js';
 import { privacyRoutes } from './modules/privacy/routes.js';
@@ -62,7 +63,7 @@ export async function buildApp(env: Env, deps: AppDeps = {}) {
   });
 
   const { db: injectedDb, ...overrides } = deps;
-  const db = injectedDb ?? new PrismaClient();
+  const db = injectedDb ?? createDb();
   app.decorate('env', env);
   app.decorate('db', db);
   if (!injectedDb) app.addHook('onClose', () => db.$disconnect());

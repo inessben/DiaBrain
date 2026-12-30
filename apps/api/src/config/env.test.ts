@@ -33,6 +33,8 @@ describe('configuration', () => {
     expect(run).toThrow(/APP_URL/);
     expect(run).toThrow(/DATA_ENCRYPTION_KEYS/);
     expect(run).toThrow(/CLAMAV_HOST/);
+    expect(run).toThrow(/MAIL_TRANSPORT/);
+    expect(run).toThrow(/MAIL_FROM/);
   });
 
   it('exige les dépendances des intégrations choisies', () => {
@@ -53,6 +55,9 @@ describe('configuration', () => {
       APP_URL: 'https://app.diabrain.fr',
       DATA_ENCRYPTION_KEYS: `k1:${Buffer.alloc(32, 7).toString('base64url')}`,
       CLAMAV_HOST: 'clamav.internal',
+      MAIL_TRANSPORT: 'brevo',
+      BREVO_API_KEY: 'k'.repeat(32),
+      MAIL_FROM: 'DiaBrain <no-reply@diabrain.fr>',
     });
     expect(env.APP_ENV).toBe('production');
   });

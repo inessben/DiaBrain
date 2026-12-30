@@ -26,12 +26,15 @@ interface Cursor {
 }
 
 const DAY_MS = 24 * 3600_000;
+const MAX_BIGINT = 2n ** 63n - 1n;
 
 /** Curseur opaque : « txid.seq.émission(s) ». */
 const encodeCursor = (c: Cursor) => `${c.txid}.${c.seq}.${Math.floor(c.issuedAt / 1000)}`;
 function decodeCursor(raw: string): Cursor | null {
   const m = raw.match(/^(\d{1,20})\.(\d{1,20})\.(\d{1,12})$/);
-  return m ? { txid: m[1]!, seq: m[2]!, issuedAt: Number(m[3]) * 1000 } : null;
+  // Au-delà d'un entier 64 bits, PostgreSQL refuserait la requête : curseur invalide.
+  if (!m || BigInt(m[1]!) > MAX_BIGINT || BigInt(m[2]!) > MAX_BIGINT) return null;
+  return { txid: m[1]!, seq: m[2]!, issuedAt: Number(m[3]) * 1000 };
 }
 
 const syncReset = (message: string) => new AppError(410, 'SYNC_RESET', message);
@@ -64,8 +67,8 @@ export class SyncService {
   ) {}
 
   async changes(userId: string, query: { cursor?: string; limit: number }) {
-    const scopes = await this.scopes(userId);
-    if (!query.cursor) return this.snapshot(scopes);
+    const scopes = new Map((await this.access.scopes(userId)).map((s) => [s.profileId, s]));
+    if (!query.cursor) return this.snapshot(userId, scopes);
 
     const cursor = decodeCursor(query.cursor);
     // Marge d'un jour : la purge peut retirer des lignes écrites un peu avant l'émission.
@@ -123,7 +126,9 @@ export class SyncService {
         profileId: r.profileId,
         deleted: r.deleted,
       })),
+      scopes,
     );
+    await this.recordReads(userId, scopes, changes);
     return {
       mode: 'changes' as const,
       cursor: encodeCursor(next),
@@ -157,12 +162,29 @@ export class SyncService {
     };
   }
 
-  private async snapshot(scopes: Map<string, ProfileScope>) {
+  /**
+   * Trace ce qui a réellement été transmis : un appareil interroge l'API sans arrêt, et un
+   * passage sans nouveauté ne doit pas noyer l'activité des proches.
+   */
+  private async recordReads(
+    userId: string,
+    scopes: Map<string, ProfileScope>,
+    changes: readonly SyncChangeOut[],
+  ) {
+    const read = [...new Set(changes.map((c) => c.profileId))];
+    await this.access.recordRead(
+      userId,
+      read.filter((id) => scopes.get(id)?.isOwner === false),
+    );
+  }
+
+  private async snapshot(userId: string, scopes: Map<string, ProfileScope>) {
     // Curseur pris avant la lecture : toute transaction terminée avant est dans l'instantané,
     // toute autre sera servie ensuite (au pire deux fois, sans effet).
     const xmin = await this.horizon();
     const changes: SyncChangeOut[] = [];
     for (const scope of scopes.values()) changes.push(...(await this.all(scope)));
+    await this.recordReads(userId, scopes, changes);
     return {
       mode: 'snapshot' as const,
       cursor: encodeCursor({ txid: xmin, seq: '0', issuedAt: Date.now() }),
@@ -170,32 +192,6 @@ export class SyncService {
       scope: presentScopes(scopes),
       changes,
     };
-  }
-
-  /** Profils lisibles par l'utilisateur : les siens et ceux partagés avec lui. */
-  private async scopes(userId: string) {
-    const now = new Date();
-    const [owned, shared] = await Promise.all([
-      this.db.profile.findMany({ where: { ownerId: userId }, select: { id: true } }),
-      this.db.circleMember.findMany({
-        where: {
-          userId,
-          acceptedAt: { not: null },
-          revokedAt: null,
-          OR: [{ expiresAt: null }, { expiresAt: { gt: now } }],
-        },
-        select: { profileId: true },
-      }),
-    ]);
-    const scopes = new Map<string, ProfileScope>();
-    for (const id of new Set([...owned.map((p) => p.id), ...shared.map((m) => m.profileId)])) {
-      try {
-        scopes.set(id, await this.access.scope(userId, id));
-      } catch {
-        // Partage sans aucune fonctionnalité lisible (titulaire repassé en Free…) : ignoré.
-      }
-    }
-    return scopes;
   }
 
   private async all(scope: ProfileScope): Promise<SyncChangeOut[]> {
@@ -229,11 +225,14 @@ export class SyncService {
         ),
       ])
     ).flat();
-    return this.load(refs);
+    return this.load(refs, new Map([[profileId, scope]]));
   }
 
   /** Charge l'état courant ; une entité disparue entre-temps devient une suppression. */
-  private async load(refs: Omit<SyncChangeOut, 'data'>[]): Promise<SyncChangeOut[]> {
+  private async load(
+    refs: Omit<SyncChangeOut, 'data'>[],
+    scopes: Map<string, ProfileScope>,
+  ): Promise<SyncChangeOut[]> {
     const byEntity = new Map<SyncEntity, string[]>();
     for (const r of refs) {
       if (!r.deleted) byEntity.set(r.entity, [...(byEntity.get(r.entity) ?? []), r.id]);
@@ -260,7 +259,11 @@ export class SyncService {
       idsOf('reminder').length &&
         this.db.reminder
           .findMany({ where: { id: { in: idsOf('reminder') } } })
-          .then((rows) => rows.forEach((r) => put('reminder', r.id, presentReminder(r, now)))),
+          .then((rows) =>
+            rows.forEach((r) =>
+              put('reminder', r.id, presentReminder(r, scopes.get(r.profileId)!.timeZone, now)),
+            ),
+          ),
       idsOf('trip').length &&
         this.db.trip
           .findMany({ where: { id: { in: idsOf('trip') } } })
@@ -298,5 +301,6 @@ function presentScopes(scopes: Map<string, ProfileScope>) {
     role: s.role,
     readable: s.readable,
     writable: s.writable,
+    timeZone: s.timeZone,
   }));
 }

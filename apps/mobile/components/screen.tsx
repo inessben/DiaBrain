@@ -1,7 +1,6 @@
 import { plural, syncMessage, type State } from '@diabrain/client';
 import {
   CONSENTS,
-  CONSENT_VERSIONS,
   MEDICAL_DISCLAIMER,
   PLAN_LABELS,
   PLAN_SUMMARIES,
@@ -128,7 +127,7 @@ export function Screen({
           {!current.writable.includes(feature) &&
             feature !== 'my-brain' &&
             state.status === 'ready' && (
-              <AccessNotice feature={feature} owner={current.role === 'owner'} />
+              <AccessNotice feature={feature} owner={current.role === 'owner'} shared />
             )}
           {children({
             state,
@@ -166,7 +165,10 @@ export function SyncStatus({ state }: { state: State }) {
         {syncMessage(state)}
       </Text>
       {state.status === 'expired' && (
-        <LinkButton label="Se reconnecter" href="/connexion" kind="primary" />
+        <>
+          <LinkButton label="Se reconnecter" href="/connexion" kind="primary" />
+          <LinkButton label="Supprimer la copie de ce téléphone" href="/reglages" />
+        </>
       )}
       {failed.length > 0 && (
         <Panel
@@ -197,11 +199,21 @@ export function SyncStatus({ state }: { state: State }) {
 }
 
 /** Pourquoi l'écran n'est pas modifiable : offre du compte, ou droits donnés par un proche. */
-function AccessNotice({ feature, owner }: { feature: FeatureId; owner: boolean }) {
+function AccessNotice({
+  feature,
+  owner,
+  shared = false,
+}: {
+  feature: FeatureId;
+  owner: boolean;
+  shared?: boolean;
+}) {
   const { s } = useStyles();
   if (!owner) {
     return (
-      <Notice>Partagé avec vous en lecture seule, ou réservé au profil d&apos;un proche.</Notice>
+      <Notice>
+        {shared ? 'Partagé avec vous en lecture seule.' : 'Ce module n’est pas partagé avec vous.'}
+      </Notice>
     );
   }
   // Aucun achat proposé ici : iOS et Android l'imposent par leur propre boutique.
@@ -271,13 +283,9 @@ function ConsentPanel() {
       <ActionButton
         label="Donner mon accord"
         kind="primary"
-        onAction={async () => {
-          await client.online('PUT', '/v1/me/consents/health-data', {
-            body: { granted: true, version: CONSENT_VERSIONS['health-data'] },
-          });
-          await client.sync();
-        }}
+        onAction={() => client.setConsent('health-data', true)}
       />
+      <LinkButton label="Exporter ou supprimer mes données" href="/reglages" />
     </Panel>
   );
 }

@@ -10,15 +10,15 @@ import {
   type SubscriptionProvider,
   type SubscriptionStatus,
 } from '@diabrain/core';
-import {
-  Prisma,
-  type BillingPeriod as DbPeriod,
-  type Subscription,
-  type SubscriptionProvider as DbProvider,
-  type SubscriptionStatus as DbStatus,
-  type PrismaClient,
+import type {
+  BillingPeriod as DbPeriod,
+  Subscription,
+  SubscriptionProvider as DbProvider,
+  SubscriptionStatus as DbStatus,
+  PrismaClient,
 } from '@prisma/client';
 import type { Env } from '../../config/env.js';
+import { lockRow, type Tx } from '../../lib/db.js';
 import { fromDb, toDb } from '../../lib/enums.js';
 import { AppError, conflict, forbidden, notFound, unauthorized } from '../../lib/errors.js';
 import { planOf } from '../../services/access.js';
@@ -114,25 +114,27 @@ export class SubscriptionService {
     }
     if (planOf(user, now) === 'plus') throw conflict('ALREADY_PLUS', 'DiaBrain+ est déjà actif.');
     if (this.env.PLUS_TRIAL_DAYS === 0) throw notFound();
-    // Écriture conditionnelle : deux demandes simultanées n'ouvrent qu'un essai.
-    const { count } = await this.db.user.updateMany({
-      where: { id: userId, trialUsedAt: null },
-      data: { trialUsedAt: now },
+    await this.transaction(userId, async (tx) => {
+      // Écriture conditionnelle : deux demandes simultanées n'ouvrent qu'un essai.
+      const { count } = await tx.user.updateMany({
+        where: { id: userId, trialUsedAt: null },
+        data: { trialUsedAt: now },
+      });
+      if (count === 0) throw conflict('TRIAL_USED', "L'essai gratuit a déjà été utilisé.");
+      await tx.subscription.create({
+        data: {
+          userId,
+          provider: 'DIABRAIN',
+          externalId: `trial-${userId}`,
+          status: 'TRIALING',
+          period: 'TRIAL',
+          startedAt: now,
+          currentPeriodEnd: new Date(now.getTime() + this.env.PLUS_TRIAL_DAYS * DAY_MS),
+          lastEventAt: now,
+        },
+      });
+      await this.refresh(tx, userId, now);
     });
-    if (count === 0) throw conflict('TRIAL_USED', "L'essai gratuit a déjà été utilisé.");
-    await this.db.subscription.create({
-      data: {
-        userId,
-        provider: 'DIABRAIN',
-        externalId: `trial-${userId}`,
-        status: 'TRIALING',
-        period: 'TRIAL',
-        startedAt: now,
-        currentPeriodEnd: new Date(now.getTime() + this.env.PLUS_TRIAL_DAYS * DAY_MS),
-        lastEventAt: now,
-      },
-    });
-    await this.refresh(userId, now);
     await this.record(userId, 'trial-started');
     return this.summary(userId, now);
   }
@@ -142,19 +144,21 @@ export class SubscriptionService {
    * Réservé aux outils internes (seed, administration) : aucune route publique.
    */
   async offer(userId: string, until: Date, reference: string) {
-    await this.db.subscription.upsert({
-      where: { provider_externalId: { provider: 'DIABRAIN', externalId: `offer-${reference}` } },
-      create: {
-        userId,
-        provider: 'DIABRAIN',
-        externalId: `offer-${reference}`,
-        status: 'ACTIVE',
-        period: 'OFFERED',
-        currentPeriodEnd: until,
-      },
-      update: { status: 'ACTIVE', currentPeriodEnd: until, cancelAtPeriodEnd: false },
+    await this.transaction(userId, async (tx) => {
+      await tx.subscription.upsert({
+        where: { provider_externalId: { provider: 'DIABRAIN', externalId: `offer-${reference}` } },
+        create: {
+          userId,
+          provider: 'DIABRAIN',
+          externalId: `offer-${reference}`,
+          status: 'ACTIVE',
+          period: 'OFFERED',
+          currentPeriodEnd: until,
+        },
+        update: { status: 'ACTIVE', currentPeriodEnd: until, cancelAtPeriodEnd: false },
+      });
+      await this.refresh(tx, userId);
     });
-    await this.refresh(userId);
   }
 
   /**
@@ -174,11 +178,13 @@ export class SubscriptionService {
     }
     const own = live.filter((s) => !s.cancelAtPeriodEnd);
     if (own.length === 0) throw notFound('Aucun abonnement à résilier.');
-    await this.db.subscription.updateMany({
-      where: { id: { in: own.map((s) => s.id) } },
-      data: { cancelAtPeriodEnd: true, canceledAt: now, status: 'CANCELED' },
+    await this.transaction(userId, async (tx) => {
+      await tx.subscription.updateMany({
+        where: { id: { in: own.map((s) => s.id) } },
+        data: { cancelAtPeriodEnd: true, canceledAt: now, status: 'CANCELED' },
+      });
+      await this.refresh(tx, userId, now);
     });
-    await this.refresh(userId, now);
     await this.record(userId, 'canceled');
     return this.summary(userId, now);
   }
@@ -194,17 +200,19 @@ export class SubscriptionService {
       },
     });
     if (pending.length === 0) throw notFound('Aucune résiliation à annuler.');
-    for (const s of pending) {
-      await this.db.subscription.update({
-        where: { id: s.id },
-        data: {
-          cancelAtPeriodEnd: false,
-          canceledAt: null,
-          status: s.period === 'TRIAL' ? 'TRIALING' : 'ACTIVE',
-        },
-      });
-    }
-    await this.refresh(userId, now);
+    await this.transaction(userId, async (tx) => {
+      for (const s of pending) {
+        await tx.subscription.update({
+          where: { id: s.id },
+          data: {
+            cancelAtPeriodEnd: false,
+            canceledAt: null,
+            status: s.period === 'TRIAL' ? 'TRIALING' : 'ACTIVE',
+          },
+        });
+      }
+      await this.refresh(tx, userId, now);
+    });
     await this.record(userId, 'resumed');
     return this.summary(userId, now);
   }
@@ -230,60 +238,70 @@ export class SubscriptionService {
   /**
    * Applique une notification de fournisseur. Idempotent (identifiant d'événement) et
    * insensible à l'ordre d'arrivée (un état plus ancien que le dernier appliqué est ignoré).
+   * L'événement n'est marqué reçu que si ses effets sont enregistrés : après une panne, le
+   * renvoi par le fournisseur l'applique, au lieu d'être pris pour un doublon.
    */
   async applyEvent(event: BillingEvent) {
     const provider = toDb<DbProvider>(event.provider);
-    try {
-      await this.db.billingEvent.create({ data: { provider, eventId: event.id } });
-    } catch (err) {
-      if (err instanceof Prisma.PrismaClientKnownRequestError && err.code === 'P2002') {
-        return { applied: false, reason: 'duplicate' as const };
-      }
-      throw err;
-    }
     const s = event.subscription;
-    const user = await this.db.user.findUnique({ where: { id: s.userId }, select: { id: true } });
-    if (!user) return { applied: false, reason: 'unknown-user' as const };
+    const result = await this.transaction(s.userId, async (tx) => {
+      const { count } = await tx.billingEvent.createMany({
+        data: { provider, eventId: event.id },
+        skipDuplicates: true,
+      });
+      if (count === 0) return { applied: false, reason: 'duplicate' as const };
+      const user = await tx.user.findUnique({ where: { id: s.userId }, select: { id: true } });
+      if (!user) return { applied: false, reason: 'unknown-user' as const };
 
-    const existing = await this.db.subscription.findUnique({
-      where: { provider_externalId: { provider, externalId: s.externalId } },
+      const existing = await tx.subscription.findUnique({
+        where: { provider_externalId: { provider, externalId: s.externalId } },
+      });
+      if (existing && existing.userId !== s.userId) {
+        return { applied: false, reason: 'user-mismatch' as const };
+      }
+      if (existing && existing.lastEventAt > event.occurredAt) {
+        return { applied: false, reason: 'stale' as const };
+      }
+      const data = {
+        status: toDb<DbStatus>(s.status),
+        period: toDb<DbPeriod>(s.period),
+        currentPeriodEnd: s.currentPeriodEnd,
+        cancelAtPeriodEnd: s.cancelAtPeriodEnd,
+        canceledAt:
+          s.status === 'canceled' || s.cancelAtPeriodEnd
+            ? (existing?.canceledAt ?? event.occurredAt)
+            : null,
+        lastEventAt: event.occurredAt,
+      };
+      await tx.subscription.upsert({
+        where: { provider_externalId: { provider, externalId: s.externalId } },
+        create: {
+          ...data,
+          userId: s.userId,
+          provider,
+          externalId: s.externalId,
+          startedAt: event.occurredAt,
+        },
+        update: data,
+      });
+      await this.refresh(tx, s.userId);
+      return { applied: true as const };
     });
-    if (existing && existing.userId !== s.userId) {
-      return { applied: false, reason: 'user-mismatch' as const };
-    }
-    if (existing && existing.lastEventAt > event.occurredAt) {
-      return { applied: false, reason: 'stale' as const };
-    }
-    const data = {
-      status: toDb<DbStatus>(s.status),
-      period: toDb<DbPeriod>(s.period),
-      currentPeriodEnd: s.currentPeriodEnd,
-      cancelAtPeriodEnd: s.cancelAtPeriodEnd,
-      canceledAt:
-        s.status === 'canceled' || s.cancelAtPeriodEnd
-          ? (existing?.canceledAt ?? event.occurredAt)
-          : null,
-      lastEventAt: event.occurredAt,
-    };
-    await this.db.subscription.upsert({
-      where: { provider_externalId: { provider, externalId: s.externalId } },
-      create: {
-        ...data,
-        userId: s.userId,
-        provider,
-        externalId: s.externalId,
-        startedAt: event.occurredAt,
-      },
-      update: data,
+    if (result.applied) await this.record(s.userId, `provider:${s.status}`);
+    return result;
+  }
+
+  /** Un changement d'abonnement à la fois par compte : l'offre est recalculée sur un état stable. */
+  private transaction<T>(userId: string, run: (tx: Tx) => Promise<T>): Promise<T> {
+    return this.db.$transaction(async (tx) => {
+      await lockRow(tx, 'User', userId);
+      return run(tx);
     });
-    await this.refresh(s.userId);
-    await this.record(s.userId, `provider:${s.status}`);
-    return { applied: true as const };
   }
 
   /** Recalcule l'offre du compte à partir de ses abonnements. */
-  async refresh(userId: string, now = new Date()) {
-    const subs = await this.db.subscription.findMany({ where: { userId } });
+  async refresh(tx: Tx, userId: string, now = new Date()) {
+    const subs = await tx.subscription.findMany({ where: { userId } });
     // Sans aucun abonnement, l'offre posée à la main (comptes historiques) est conservée.
     if (subs.length === 0) return;
     const entitlement = entitlementFrom(
@@ -294,7 +312,7 @@ export class SubscriptionService {
       now,
       this.env.BILLING_GRACE_DAYS,
     );
-    await this.db.user.update({
+    await tx.user.update({
       where: { id: userId },
       data: {
         plan: entitlement.plan === 'plus' ? 'PLUS' : 'FREE',
@@ -305,7 +323,19 @@ export class SubscriptionService {
 
   private liveSubscriptions(userId: string, now: Date) {
     return this.db.subscription.findMany({
-      where: { userId, status: { in: LIVE }, currentPeriodEnd: { gt: now } },
+      where: {
+        userId,
+        OR: [
+          { status: { in: LIVE }, currentPeriodEnd: { gt: now } },
+          // Paiement en retard : l'abonnement vit encore pendant le délai de grâce.
+          {
+            status: 'PAST_DUE',
+            currentPeriodEnd: {
+              gt: new Date(now.getTime() - this.env.BILLING_GRACE_DAYS * DAY_MS),
+            },
+          },
+        ],
+      },
     });
   }
 

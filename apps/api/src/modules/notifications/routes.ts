@@ -43,7 +43,11 @@ export async function notificationRoutes(app: FastifyInstance) {
 
   app.post('/me/push-devices', async (req, reply) => {
     reply.status(201);
-    return notifications.registerDevice(req.user.sub, pushDeviceSchema.parse(req.body));
+    return notifications.registerDevice(
+      req.user.sub,
+      pushDeviceSchema.parse(req.body),
+      req.user.sid,
+    );
   });
 
   app.put('/me/push-devices/:id/local-reminders', async (req, reply) => {

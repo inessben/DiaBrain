@@ -1,5 +1,5 @@
 import { z } from 'zod';
-import { nonEmptyText } from './common.js';
+import { MAX_QUANTITY, nonEmptyText } from './common.js';
 
 export const BAG_ACTIVITIES = [
   'daily',
@@ -14,8 +14,8 @@ export type BagActivity = (typeof BAG_ACTIVITIES)[number];
 
 export const bagItemSchema = z.object({
   label: nonEmptyText,
-  requiredQuantity: z.number().int().min(1).default(1),
-  packedQuantity: z.number().int().min(0).default(0),
+  requiredQuantity: z.number().int().min(1).max(MAX_QUANTITY).default(1),
+  packedQuantity: z.number().int().min(0).max(MAX_QUANTITY).default(0),
   supplyItemId: z.string().optional(),
 });
 export type BagItemInput = z.infer<typeof bagItemSchema>;
@@ -23,7 +23,7 @@ export type BagItemInput = z.infer<typeof bagItemSchema>;
 export const bagSchema = z.object({
   name: nonEmptyText,
   activity: z.enum(BAG_ACTIVITIES),
-  items: z.array(bagItemSchema).default([]),
+  items: z.array(bagItemSchema).max(200).default([]),
 });
 export type BagInput = z.infer<typeof bagSchema>;
 

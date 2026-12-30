@@ -1,8 +1,8 @@
-import { PrismaClient } from '@prisma/client';
 import pino from 'pino';
 import { loadEnv } from './config/env.js';
 import { createIntegrations } from './integrations.js';
 import { createJobs } from './jobs.js';
+import { createDb } from './lib/db.js';
 import { JobRunner } from './lib/job-runner.js';
 import { createServices } from './services/container.js';
 
@@ -12,7 +12,7 @@ import { createServices } from './services/container.js';
  */
 const env = loadEnv();
 const log = pino({ level: env.LOG_LEVEL, base: { env: env.APP_ENV, role: 'worker' } });
-const db = new PrismaClient();
+const db = createDb();
 const integrations = createIntegrations(env, db, log);
 const services = createServices({
   db,

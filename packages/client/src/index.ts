@@ -7,3 +7,4 @@ export * from './reminders.js';
 export * from './selectors.js';
 export * from './labels.js';
 export * from './screens.js';
+export * from './privacy.js';

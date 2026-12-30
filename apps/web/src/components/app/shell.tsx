@@ -1,13 +1,6 @@
 'use client';
 
-import {
-  CONSENTS,
-  CONSENT_VERSIONS,
-  PLAN_LABELS,
-  PLAN_SUMMARIES,
-  getFeature,
-  type FeatureId,
-} from '@diabrain/core';
+import { CONSENTS, PLAN_LABELS, PLAN_SUMMARIES, getFeature, type FeatureId } from '@diabrain/core';
 import { plural, syncMessage, type State } from '@diabrain/client';
 import Link from 'next/link';
 import { useEffect, useState, type ReactNode } from 'react';
@@ -90,7 +83,7 @@ export function Screen({
       ) : current ? (
         <>
           {!current.writable.includes(feature) && feature !== 'my-brain' && (
-            <AccessNotice feature={feature} owner={current.role === 'owner'} />
+            <AccessNotice feature={feature} owner={current.role === 'owner'} shared />
           )}
           {children({
             state,
@@ -125,9 +118,14 @@ export function SyncStatus({ state }: { state: State }) {
       <div className="sync" data-problem={problem || status === 'expired' ? '' : undefined}>
         <p role="status">{syncMessage(state)}</p>
         {status === 'expired' ? (
-          <Link href="/connexion" className="text-link">
-            Se reconnecter
-          </Link>
+          <>
+            <Link href="/connexion" className="text-link">
+              Se reconnecter
+            </Link>
+            <Link href="/reglages" className="text-link">
+              Supprimer la copie de cet appareil
+            </Link>
+          </>
         ) : (
           <button
             type="button"
@@ -182,11 +180,19 @@ export function SyncStatus({ state }: { state: State }) {
 }
 
 /** Pourquoi l'écran n'est pas modifiable : offre du compte, ou droits donnés par un proche. */
-function AccessNotice({ feature, owner }: { feature: FeatureId; owner: boolean }) {
+function AccessNotice({
+  feature,
+  owner,
+  shared = false,
+}: {
+  feature: FeatureId;
+  owner: boolean;
+  shared?: boolean;
+}) {
   if (!owner) {
     return (
       <p className="notice">
-        Partagé avec vous en lecture seule, ou réservé au profil d&apos;un proche.
+        {shared ? 'Partagé avec vous en lecture seule.' : 'Ce module n’est pas partagé avec vous.'}
       </p>
     );
   }
@@ -269,17 +275,12 @@ function ConsentPanel() {
         <strong>{label}.</strong> {description}
       </p>
       <div className="actions">
-        <ActionButton
-          kind="primary"
-          onAction={async () => {
-            await client.online('PUT', '/v1/me/consents/health-data', {
-              body: { granted: true, version: CONSENT_VERSIONS['health-data'] },
-            });
-            await client.sync();
-          }}
-        >
+        <ActionButton kind="primary" onAction={() => client.setConsent('health-data', true)}>
           Donner mon accord
         </ActionButton>
+        <Link href="/reglages" className="text-link">
+          Exporter ou supprimer mes données
+        </Link>
       </div>
     </section>
   );

@@ -1,6 +1,6 @@
 import { z } from 'zod';
 import { BENEFICIARY_KINDS } from '../permissions.js';
-import { nonEmptyText, optionalNote } from './common.js';
+import { dateSchema, nonEmptyText, optionalNote } from './common.js';
 
 /**
  * Mon Brain : un bénéficiaire, c'est-à-dire la personne vivant avec un DT1 (soi-même, un
@@ -9,7 +9,7 @@ import { nonEmptyText, optionalNote } from './common.js';
 export const profileSchema = z.object({
   firstName: nonEmptyText,
   lastName: nonEmptyText.optional(),
-  birthDate: z.coerce.date().optional(),
+  birthDate: dateSchema.optional(),
   diagnosisYear: z.number().int().min(1900).max(2100).optional(),
   /** Absent : `child` si `isManagedChild`, sinon `self`. */
   kind: z.enum(BENEFICIARY_KINDS).optional(),

@@ -407,6 +407,62 @@ describe.skipIf(!hasTestDb)('client partagé : hors ligne et synchronisation', (
     expect(d.client.getState()).toMatchObject({ consentRequired: false, pending: [], failed: [] });
   });
 
+  it('rappel récurrent : même heure locale sur l’appareil, dans l’API et à l’envoi', async () => {
+    const u = await account();
+    await u.call('PATCH', '/v1/me', { timezone: 'Europe/Paris' });
+    const created = await u.call('POST', `/v1/profiles/${u.profileId}/reminders`, {
+      title: 'Capteur',
+      kind: 'routine',
+      rrule: 'FREQ=DAILY',
+      firstAt: '2026-01-10T07:00:00.000Z', // 8 h à Paris
+    });
+    const { id, nextAt } = created.json();
+    const d = await u.connect();
+    expect(d.client.getState().scope[0]).toMatchObject({ timeZone: 'Europe/Paris' });
+    expect(d.client.getState().tables.reminder[id]!.nextAt).toBe(nextAt);
+
+    const sentAt = async (now: string) => {
+      await t.app.services.reminderNotifier.tick(new Date(now));
+      return t.db.notification.count({ where: { profileId: u.profileId, kind: 'reminder' } });
+    };
+    // En été, 8 h à Paris est 6 h UTC.
+    expect(await sentAt('2030-07-01T05:59:00.000Z')).toBe(0);
+    expect(await sentAt('2030-07-01T06:00:00.000Z')).toBe(1);
+  });
+
+  it('accord retiré depuis l’application : suspendu même après un redémarrage hors ligne', async () => {
+    const u = await account();
+    const d = await u.connect();
+    await d.client.setConsent('health-data', false);
+    expect(d.client.getState()).toMatchObject({ status: 'ready', consentRequired: true });
+
+    const restarted = device(d.storage);
+    restarted.net.online = false;
+    await restarted.client.load();
+    expect(restarted.client.getState().consentRequired).toBe(true);
+
+    restarted.net.online = true;
+    await restarted.client.setConsent('health-data', true);
+    expect(restarted.client.getState()).toMatchObject({ consentRequired: false, problem: null });
+  });
+
+  it('suppression du compte : mot de passe refusé sans effet, puis rien ne reste', async () => {
+    const u = await account();
+    await u.call('POST', `/v1/profiles/${u.profileId}/supplies`, input);
+    const d = await u.connect();
+    await expect(d.client.deleteAccount('mauvais-mot-de-passe')).rejects.toThrow(
+      'Mot de passe incorrect.',
+    );
+    expect(d.client.getState().status).toBe('ready');
+    expect(supplies(d.client)).toHaveLength(1);
+
+    await d.client.deleteAccount(u.password);
+    expect(d.client.getState()).toMatchObject({ status: 'signed-out', account: null });
+    expect(d.storage.data.size).toBe(0);
+    expect(await d.storage.secrets.get()).toBeNull();
+    expect(await t.db.user.count({ where: { email: u.email } })).toBe(0);
+  });
+
   it('rappel programmé sur le téléphone : pas de push en double, sauf s’il change ailleurs', async () => {
     const u = await account();
     const token = `ExponentPushToken[${randomUUID()}]`;

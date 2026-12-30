@@ -1,6 +1,6 @@
 import { z } from 'zod';
 import { isValidRRule } from '../recurrence.js';
-import { nonEmptyText, optionalNote } from './common.js';
+import { dateSchema, nonEmptyText, optionalNote } from './common.js';
 
 export const REMINDER_KINDS = [
   'routine',
@@ -20,7 +20,7 @@ export const reminderSchema = z.object({
     .max(500)
     .refine(isValidRRule, 'Récurrence non prise en charge (FREQ, INTERVAL, COUNT, UNTIL, BYDAY).')
     .optional(),
-  firstAt: z.coerce.date(),
+  firstAt: dateSchema,
   active: z.boolean().default(true),
   notes: optionalNote,
 });

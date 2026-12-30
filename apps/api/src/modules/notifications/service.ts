@@ -156,7 +156,7 @@ export class NotificationService {
 
   // --- Appareils ---
 
-  async registerDevice(userId: string, input: PushDeviceInput) {
+  async registerDevice(userId: string, input: PushDeviceInput, sessionId?: string) {
     let token: string;
     if (input.platform === 'web') {
       if (!isAllowedWebPushEndpoint(input.subscription.endpoint)) {
@@ -174,9 +174,10 @@ export class NotificationService {
     // Un appareil change de compte (déconnexion, autre utilisateur) : il suit le dernier.
     const device = await this.db.pushDevice.upsert({
       where: { tokenHash },
-      create: { userId, platform, tokenHash, tokenSealed, label: input.label },
+      create: { userId, sessionId, platform, tokenHash, tokenSealed, label: input.label },
       update: {
         userId,
+        sessionId: sessionId ?? null,
         tokenSealed,
         label: input.label,
         lastSeenAt: new Date(),

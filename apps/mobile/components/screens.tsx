@@ -96,9 +96,7 @@ export function MyBrain({ state, profileId }: ScreenProps) {
   const { s } = useStyles();
   const now = new Date();
   const actions = actionsFor(state, profileId, now);
-  const next = agenda(state.tables, profileId, now, { days: 7, limit: 8 }).filter(
-    (a) => !a.overdue,
-  );
+  const next = agenda(state, profileId, now, { days: 7, limit: 8 }).filter((a) => !a.overdue);
   return (
     <>
       <Subtitle>À faire maintenant</Subtitle>

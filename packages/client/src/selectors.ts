@@ -2,6 +2,7 @@ import {
   brainActions,
   emergencyCardGaps,
   expiryStatus,
+  firstOngoingEndDate,
   nextOccurrences,
   travelPlan,
   type BrainAction,
@@ -9,7 +10,13 @@ import {
   type TravelPlan,
 } from '@diabrain/core';
 import type { State } from './engine.js';
-import type { EntityTypes, ReminderKind, Tables, Trip } from './entities.js';
+import {
+  timeZoneOf,
+  type EntityTypes,
+  type ReminderKind,
+  type Tables,
+  type Trip,
+} from './entities.js';
 
 const DAY_MS = 24 * 60 * 60 * 1000;
 const asDate = (iso: string | null) => (iso ? new Date(iso) : null);
@@ -47,12 +54,13 @@ export interface AgendaItem {
 
 /** Même agenda que l'API : ponctuels en retard encore actifs, puis occurrences à venir. */
 export function agenda(
-  tables: Tables,
+  { tables, scope }: Pick<State, 'tables' | 'scope'>,
   profileId: string,
   now: Date,
   { days = 7, limit = 30 } = {},
 ): AgendaItem[] {
   const to = new Date(now.getTime() + days * DAY_MS);
+  const timeZone = timeZoneOf(scope, profileId);
   return listOf(tables, 'reminder', profileId)
     .filter((r) => r.active)
     .flatMap((r) => {
@@ -66,7 +74,9 @@ export function agenda(
         overdue,
       });
       if (!r.rrule && first < now) return [item(first, true)];
-      return nextOccurrences(first, r.rrule, { from: now, to, limit }).map((at) => item(at, false));
+      return nextOccurrences(first, r.rrule, { from: now, to, limit, timeZone }).map((at) =>
+        item(at, false),
+      );
     })
     .sort((a, b) => Number(b.overdue) - Number(a.overdue) || a.at.getTime() - b.at.getTime())
     .slice(0, limit);
@@ -97,7 +107,9 @@ export function actionsFor(state: State, profileId: string, now: Date): BrainAct
   const { tables, scope } = state;
   const readable = scope.find((s) => s.profileId === profileId)?.readable ?? [];
   const can = (f: FeatureId) => readable.includes(f);
-  const trip = listOf(tables, 'trip', profileId).find((t) => new Date(t.endDate) >= now);
+  const trip = listOf(tables, 'trip', profileId).find(
+    (t) => new Date(t.endDate) >= firstOngoingEndDate(now),
+  );
   const card = tables['emergency-card'][profileId] ?? null;
   return brainActions({
     now,
@@ -129,7 +141,7 @@ export function actionsFor(state: State, profileId: string, now: Date): BrainAct
           plan: planTrip(tables, trip),
         }
       : null,
-    dueReminders: agenda(tables, profileId, now)
+    dueReminders: agenda(state, profileId, now)
       .filter((a) => a.overdue)
       .map((a) => ({ id: a.reminderId, title: a.title, at: a.at })),
   });

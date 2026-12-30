@@ -1,9 +1,19 @@
 'use client';
 
 import { NOTIFICATION_CATEGORY_LABELS, type NotificationCategory } from '@diabrain/core';
-import { formatMoment } from '@diabrain/client';
+import {
+  DELETE_EFFECT,
+  EXPORT_CONTENT,
+  LOCAL_COPY_NOTE,
+  STORE_SUBSCRIPTION_NOTE,
+  WITHDRAW_EFFECT,
+  consentStatus,
+  exportFileName,
+  formatMoment,
+  type ConsentState,
+} from '@diabrain/client';
 import Link from 'next/link';
-import { useCallback, useEffect, useState, type ReactNode } from 'react';
+import { useCallback, useEffect, useRef, useState, type ReactNode } from 'react';
 import { client, errorText, useDiaBrain } from '@/lib/diabrain';
 import { deviceSettings } from '@/lib/platform';
 import {
@@ -15,7 +25,7 @@ import {
   type PushState,
 } from '@/lib/push';
 import { SyncStatus } from './shell';
-import { ActionButton, CheckField, Empty } from './ui';
+import { ActionButton, CheckField, DeleteButton, Empty, Form, Password } from './ui';
 
 function SignedInPage({ title, children }: { title: string; children: ReactNode }) {
   const state = useDiaBrain();
@@ -41,6 +51,17 @@ function SignedInPage({ title, children }: { title: string; children: ReactNode 
           <Link href="/connexion" className="button button--primary">
             Se connecter
           </Link>
+          {state.status === 'expired' && (
+            <Panel id="titre-copie" title="Copie sur cet appareil">
+              <p>{LOCAL_COPY_NOTE}</p>
+              <div className="actions">
+                <DeleteButton
+                  what="la copie de cet appareil"
+                  onConfirm={() => void client.logout()}
+                />
+              </div>
+            </Panel>
+          )}
         </>
       )}
     </div>
@@ -112,13 +133,43 @@ export function NotificationsPage() {
 
 // --- Réglages ---
 
+/** Remplace les réglages, ouverts tout en bas : la confirmation est amenée à l'écran et annoncée. */
+function DeletedNotice() {
+  const heading = useRef<HTMLHeadingElement>(null);
+  useEffect(() => {
+    window.scrollTo(0, 0);
+    heading.current?.focus({ preventScroll: true });
+  }, []);
+  return (
+    <div className="container screen">
+      <h1 className="title" ref={heading} tabIndex={-1}>
+        Compte supprimé<span className="dot">.</span>
+      </h1>
+      <p>
+        Vos données sont effacées de DiaBrain et de cet appareil. Vos autres appareils effacent leur
+        copie à leur prochaine connexion, sauf la carte d&apos;urgence : supprimez-la depuis leurs
+        réglages.
+      </p>
+      <Link href="/" className="button button--quiet">
+        Revenir à l&apos;accueil
+      </Link>
+    </div>
+  );
+}
+
 export function SettingsPage() {
+  const [deleted, setDeleted] = useState(false);
+  const { status } = useDiaBrain();
+  if (deleted && status === 'signed-out') return <DeletedNotice />;
   return (
     <SignedInPage title="Réglages">
       <PushPanel />
       <InstallPanel />
       <SessionsPanel />
       <AccountPanel />
+      <ConsentsPanel />
+      <ExportPanel />
+      <DeletePanel onDeleted={() => setDeleted(true)} />
     </SignedInPage>
   );
 }
@@ -388,6 +439,169 @@ function AccountPanel() {
           </ActionButton>
         )}
       </div>
+    </Panel>
+  );
+}
+
+// --- Mes données ---
+
+function ConsentsPanel() {
+  const { consentRequired } = useDiaBrain();
+  const [consents, setConsents] = useState<ConsentState[] | null>(null);
+  const [asking, setAsking] = useState(false);
+  const [error, setError] = useState('');
+  const read = useCallback(
+    () =>
+      client
+        .online<{ consents: ConsentState[] }>('GET', '/v1/me/consents')
+        .then((r) => {
+          setConsents(r.consents);
+          setError('');
+        })
+        .catch((err: unknown) => setError(errorText(err))),
+    [],
+  );
+  // Relu aussi quand l'accord change dans un autre onglet.
+  useEffect(() => void read(), [read, consentRequired]);
+
+  const change = async (c: ConsentState, granted: boolean) => {
+    await client.setConsent(c.purpose, granted);
+    setAsking(false);
+    await read();
+  };
+
+  return (
+    <Panel id="titre-accords" title="Mes accords">
+      {error ? (
+        <>
+          <p className="notice notice--error" role="alert">
+            {error}
+          </p>
+          <div className="actions">
+            <ActionButton onAction={read}>Réessayer</ActionButton>
+          </div>
+        </>
+      ) : !consents ? (
+        <p role="status">
+          <span className="loader" aria-hidden="true" />
+          <span className="visually-hidden">Chargement de vos accords</span>
+        </p>
+      ) : (
+        <ul className="rows">
+          {consents.map((c) => {
+            const active = c.granted && c.upToDate;
+            const confirming = asking && c.required && active;
+            return (
+              <li key={c.purpose} className="row">
+                <div>
+                  <p className="row__name">{c.label}</p>
+                  <p>{c.description}</p>
+                  <p className="row__meta">{consentStatus(c)}</p>
+                  {confirming && (
+                    <p className="notice" role="alert">
+                      {WITHDRAW_EFFECT}
+                    </p>
+                  )}
+                </div>
+                <div className="row__actions">
+                  {confirming ? (
+                    <>
+                      <ActionButton onAction={() => change(c, false)}>
+                        Retirer et mettre en pause
+                      </ActionButton>
+                      <button
+                        type="button"
+                        className="button button--quiet"
+                        onClick={() => setAsking(false)}
+                      >
+                        Garder mon accord
+                      </button>
+                    </>
+                  ) : active && c.required ? (
+                    <button
+                      type="button"
+                      className="button button--quiet"
+                      onClick={() => setAsking(true)}
+                    >
+                      Retirer mon accord<span className="visually-hidden"> : {c.label}</span>
+                    </button>
+                  ) : (
+                    <ActionButton onAction={() => change(c, !active)}>
+                      {active ? 'Retirer mon accord' : 'Donner mon accord'}
+                      <span className="visually-hidden"> : {c.label}</span>
+                    </ActionButton>
+                  )}
+                </div>
+              </li>
+            );
+          })}
+        </ul>
+      )}
+    </Panel>
+  );
+}
+
+async function downloadExport() {
+  const data = await client.online<unknown>('GET', '/v1/me/export');
+  const url = URL.createObjectURL(
+    new Blob([JSON.stringify(data, null, 2)], { type: 'application/json' }),
+  );
+  const link = document.createElement('a');
+  link.href = url;
+  link.download = exportFileName(new Date());
+  link.click();
+  // Le navigateur lit le fichier après le clic : l'adresse reste valable une minute.
+  setTimeout(() => URL.revokeObjectURL(url), 60_000);
+}
+
+function ExportPanel() {
+  const [done, setDone] = useState(false);
+  return (
+    <Panel id="titre-export" title="Exporter mes données">
+      <p>{EXPORT_CONTENT}</p>
+      <div className="actions">
+        <ActionButton
+          onAction={async () => {
+            setDone(false);
+            await downloadExport();
+            setDone(true);
+          }}
+        >
+          Télécharger mes données
+        </ActionButton>
+      </div>
+      {done && <p role="status">Export prêt : il est dans vos téléchargements.</p>}
+    </Panel>
+  );
+}
+
+function DeletePanel({ onDeleted }: { onDeleted: () => void }) {
+  const { account } = useDiaBrain();
+  const [asking, setAsking] = useState(false);
+  return (
+    <Panel id="titre-suppression" title="Supprimer mon compte">
+      <p>{DELETE_EFFECT}</p>
+      {account?.plan === 'plus' && <p>{STORE_SUBSCRIPTION_NOTE}</p>}
+      {asking ? (
+        <Form
+          submit="Supprimer définitivement"
+          kind="urgent"
+          onCancel={() => setAsking(false)}
+          onSubmit={async (d) => {
+            await client.deleteAccount(String(d.get('password')));
+            onDeleted();
+            await disablePush().catch(() => undefined);
+          }}
+        >
+          <Password />
+        </Form>
+      ) : (
+        <div className="actions">
+          <button type="button" className="button button--quiet" onClick={() => setAsking(true)}>
+            Supprimer mon compte
+          </button>
+        </div>
+      )}
     </Panel>
   );
 }

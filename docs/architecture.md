@@ -125,6 +125,8 @@ négatif, même en concurrence, et chaque variation est historisée (`StockMovem
 | Outbox (`OutboxEvent`)      | Chaque événement est enregistré avant d'être distribué, dans la transaction de l'écriture quand le service en a une (`events.record(tx)` : DiaVault, Brain Scan). Rien n'est perdu si le processus s'arrête.                 |
 | Abonnés isolés              | Un abonné en échec ne fait échouer ni la requête ni les autres abonnés : il reste dans `pending` et le worker le relance (délai exponentiel `retryDelayMs`, 10 tentatives, puis `deadAt` pour la supervision).               |
 | Abonnés idempotents         | Timeline : une entrée par événement (`sourceEventId` unique). Rappels automatiques : relecture de l'objet courant (convergent même si un vieil événement est rejoué). Notifications : clé de déduplication.                  |
+| Demandes simultanées        | Verrou sur l'objet ou sur le quota (`lib/db.ts`, `QuotaService.reserve`) jusqu'à la fin de la transaction : ni quota dépassé, ni stock ou analyse appliqués deux fois.                                                       |
+| Base indisponible           | 503 `UNAVAILABLE` avec `retry-after`, distinct d'une erreur du code : les clients réessaient.                                                                                                                                |
 | Réservation entre workers   | `FOR UPDATE SKIP LOCKED` + bail (`nextAttemptAt`) sur l'outbox, les documents, les envois push et les e-mails : plusieurs workers ne traitent jamais la même ligne.                                                          |
 | Écritures rejouables        | En-tête `Idempotency-Key` (file hors ligne des clients) : même clé + même requête → même réponse (`idempotent-replayed: true`) ; autre requête → 422 ; requête en cours → 409 ; réponse 5xx non mémorisée. 24 h, par compte. |
 | Règles de relance partagées | `core/reliability.ts` (`retryDelayMs`, `isRetryableStatus`) : clients et worker relancent de la même façon.                                                                                                                  |
@@ -197,14 +199,14 @@ navigateurs (pas de requête vers une adresse arbitraire). Un jeton refusé (`De
 `pnpm --filter @diabrain/api worker` (production : `node dist/worker.js`, même image que
 l'API) ; en développement, `WORKER_IN_API=true` les exécute dans l'API.
 
-| Tâche         | Fréquence | Rôle                                                                             |
-| ------------- | --------- | -------------------------------------------------------------------------------- |
-| `outbox`      | 15 s      | Relance des abonnés en échec                                                     |
-| `documents`   | 10 s      | Vérification des fichiers DiaVault                                               |
-| `reminders`   | 1 min     | Rappels dus → notifications                                                      |
-| `push`        | 10 s      | Envoi push et relances                                                           |
-| `mail`        | 30 s      | Renvoi des e-mails en file (transport `brevo`)                                   |
-| `maintenance` | 1 h       | Envois abandonnés, rétention (sync, outbox, idempotence, notifications, e-mails) |
+| Tâche         | Fréquence | Rôle                                                                                              |
+| ------------- | --------- | ------------------------------------------------------------------------------------------------- |
+| `outbox`      | 15 s      | Relance des abonnés en échec                                                                      |
+| `documents`   | 10 s      | Vérification des fichiers DiaVault                                                                |
+| `reminders`   | 1 min     | Rappels dus → notifications                                                                       |
+| `push`        | 10 s      | Envoi push et relances                                                                            |
+| `mail`        | 30 s      | Renvoi des e-mails en file (transport `brevo`)                                                    |
+| `maintenance` | 1 h       | Envois abandonnés, rétention (sync, outbox, idempotence, notifications, e-mails, sessions échues) |
 
 ### Catalogue matériel
 
@@ -436,7 +438,7 @@ sous `/v1/profiles/:profileId/...`.
 | GET/POS | `/v1/profiles/:id/trips/:tripId/plan`, `/prepare`             | titulaire ou proche autorisé |
 | GET/POS | `/v1/profiles/:id/vault/documents/:docId/scan`, `/scan/apply` | DiaBrain+, proche autorisé   |
 | CRUD    | `/v1/profiles/:id/vault/documents` + `/complete`, `/download` | titulaire ou proche autorisé |
-| GET     | `/v1/profiles/:id/timeline?before=&limit=&feature=`           | titulaire ou proche autorisé |
+| GET     | `/v1/profiles/:id/timeline?cursor=&limit=&feature=`           | titulaire ou proche autorisé |
 | GET     | `/v1/sync/changes?cursor=&limit=`                             | connecté (profils lisibles)  |
 | GET     | `/v1/sync/profiles/:id/snapshot`                              | titulaire ou proche          |
 | GET     | `/v1/notifications?unread=&before=&limit=`                    | connecté                     |
@@ -450,7 +452,7 @@ sous `/v1/profiles/:profileId/...`.
 Erreurs : `{ "error": { "code", "message", "issues"? } }`. Codes HTTP : 400 validation,
 401 non authentifié, 402 offre insuffisante (`PLAN_REQUIRED`) ou quota atteint
 (`QUOTA_EXCEEDED`, avec `details`), 403 partage en lecture seule ou adresse non vérifiée, 404 introuvable
-**ou non autorisé**, 409 conflit, 410 synchronisation à reprendre (`SYNC_RESET`), 422 clé
+**ou non autorisé**, 409 conflit, 503 base momentanément indisponible (`UNAVAILABLE`), 410 synchronisation à reprendre (`SYNC_RESET`), 422 clé
 d'idempotence réutilisée, 429 trop de requêtes.
 
 Énumérations : l'API expose le format kebab-case de `core` (`pump-consumable`) et la base
@@ -479,6 +481,15 @@ le stock, préparation d'un voyage.
 **Session révoquée.** L'appareil efface sa copie, sauf la carte d'urgence et les écritures non
 envoyées, qui partent si le même compte se reconnecte.
 
+**Mes données** (réglages, web et mobile). Accords (`PUT /v1/me/consents/:purpose`), export JSON et
+suppression du compte, accessibles même sans accord en vigueur. Accord retiré : l'état est gardé
+sur l'appareil (`Account.healthConsent`), les écrans sont suspendus et le téléphone déprogramme ses
+rappels. Compte supprimé : la copie locale est effacée ; les autres appareils gardent la carte
+d'urgence jusqu'à sa suppression depuis leurs réglages.
+
+**Fuseau.** Une récurrence garde son heure locale dans le fuseau du titulaire (`User.timezone`,
+transmis dans `scope`) : même date dans l'API, sur le téléphone et chez les proches.
+
 **Rappels.** Le téléphone programme lui-même les rappels des 14 prochains jours (50 au plus) et
 les déclare à l'API (`PUT /v1/me/push-devices/:id/local-reminders`), qui ne les notifie pas une
 seconde fois. Le navigateur, lui, dépend du push : pas de rappel sans réseau. Par défaut, le titre
@@ -492,27 +503,27 @@ Limites connues :
 - deux appareils modifient le même champ hors ligne : la dernière écriture reçue l'emporte (les
   mouvements de stock, eux, s'additionnent) ;
 - Android peut décaler un rappel de quelques minutes pour économiser la batterie ;
-- un appareil déconnecté à distance peut recevoir encore des notifications génériques ;
 - sur iOS, une PWA doit être ajoutée à l'écran d'accueil pour recevoir des notifications.
 
 ## Sécurité
 
-| Sujet            | Mesure                                                                                                                                                                                                                    |
-| ---------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| Mots de passe    | scrypt (N=2¹⁷, sel aléatoire), 12 caractères minimum, comparaison à temps constant, même réponse que l'e-mail existe ou non.                                                                                              |
-| Sessions         | Jeton d'accès JWT HS256 de 15 min. Jeton de rafraîchissement aléatoire de 30 j, stocké haché (SHA-256), à usage unique. Sa réutilisation révoque la famille de sessions.                                                  |
-| Contrôle d'accès | Un seul point d'entrée (`AccessService.profile`) : titulaire, ou proche DiaCircle accepté, non révoqué, sur la fonctionnalité partagée, avec le bon rôle. 404 plutôt que 403 pour ne pas révéler l'existence d'un profil. |
-| Offres           | `minPlan` des fonctionnalités et `PLAN_LIMITS` appliqués côté serveur (402, `QuotaService`). L'offre effective du **titulaire** du profil fait foi.                                                                       |
-| Entrées          | Validation zod de chaque corps, paramètre et requête. Corps limité à 1 Mo. Mises à jour partielles sans injection de valeurs par défaut (`parsePatch`).                                                                   |
-| HTTP             | helmet (HSTS, nosniff, CSP…), CORS sur liste blanche, limite de débit globale et limite renforcée sur `/auth`.                                                                                                            |
-| Fichiers reçus   | Revérifiés par le worker : signature du type réel, contenu actif des PDF, antivirus ClamAV, empreinte SHA-256. Refusés : supprimés, inutilisables.                                                                        |
-| Secrets en base  | SecretBox AES-256-GCM (jetons push, e-mails en file), trousseau versionné avec rotation ; empreintes pour l'unicité.                                                                                                      |
-| Notifications    | Aucun contenu de santé chez les fournisseurs push (texte générique Expo, Web Push sans contenu) ; points d'envoi limités aux navigateurs.                                                                                 |
-| Fichiers         | Envoi et téléchargement par URL S3 signées de 5 min. Type et taille sont signés, puis la taille est revérifiée à la finalisation. Clés opaques, jamais exposées. Liste blanche de types MIME, 20 Mo max, quota par offre. |
-| Journaux         | En-têtes `authorization` et `cookie` masqués. Aucune donnée de santé journalisée. Messages d'erreur 500 génériques.                                                                                                       |
-| Audit            | `AuditLog` : qui, quoi, sur quel objet, quand, sans contenu. Tout accès d'un proche y est tracé.                                                                                                                          |
-| RGPD             | Consentements versionnés et journalisés, contrôlés à chaque requête ; journal d'accès ; export complet sans secret ; effacement du compte, des fichiers et des traces dérivées (voir « Protection des données »).         |
-| Configuration    | En production, l'API refuse de démarrer avec un secret d'exemple, un secret JWT de moins de 64 caractères, un CORS non HTTPS ou un stockage non chiffré.                                                                  |
+| Sujet            | Mesure                                                                                                                                                                                                                                  |
+| ---------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Mots de passe    | scrypt (N=2¹⁷, sel aléatoire), 12 caractères minimum, comparaison à temps constant, même réponse que l'e-mail existe ou non.                                                                                                            |
+| Sessions         | Jeton d'accès JWT HS256 de 15 min. Jeton de rafraîchissement aléatoire de 30 j, stocké haché (SHA-256), à usage unique. Sa réutilisation révoque la famille de sessions. Fermer une session supprime son inscription aux notifications. |
+| Contrôle d'accès | Un seul point d'entrée (`AccessService.profile`) : titulaire, ou proche DiaCircle accepté, non révoqué, sur la fonctionnalité partagée, avec le bon rôle. 404 plutôt que 403 pour ne pas révéler l'existence d'un profil.               |
+| Offres           | `minPlan` des fonctionnalités et `PLAN_LIMITS` appliqués côté serveur (402, `QuotaService`). L'offre effective du **titulaire** du profil fait foi.                                                                                     |
+| Entrées          | Validation zod de chaque corps, paramètre et requête. Corps limité à 1 Mo. Mises à jour partielles sans injection de valeurs par défaut (`parsePatch`).                                                                                 |
+| HTTP             | helmet (HSTS, nosniff, CSP…), CORS sur liste blanche, limite de débit globale et limite renforcée sur `/auth`.                                                                                                                          |
+| CSP du site      | Scripts : même origine et empreintes calculées page par page à la compilation (`scripts/csp.mjs`), sans `unsafe-inline`. Connexions limitées à l'API et au stockage.                                                                    |
+| Fichiers reçus   | Revérifiés par le worker : signature du type réel, contenu actif des PDF, antivirus ClamAV, empreinte SHA-256. Refusés : supprimés, inutilisables.                                                                                      |
+| Secrets en base  | SecretBox AES-256-GCM (jetons push, e-mails en file), trousseau versionné avec rotation ; empreintes pour l'unicité.                                                                                                                    |
+| Notifications    | Aucun contenu de santé chez les fournisseurs push (texte générique Expo, Web Push sans contenu) ; points d'envoi limités aux navigateurs.                                                                                               |
+| Fichiers         | Envoi et téléchargement par URL S3 signées de 5 min. Type et taille sont signés, puis la taille est revérifiée à la finalisation. Clés opaques, jamais exposées. Liste blanche de types MIME, 20 Mo max, quota par offre.               |
+| Journaux         | En-têtes `authorization` et `cookie` masqués. Aucune donnée de santé journalisée. Messages d'erreur 500 génériques.                                                                                                                     |
+| Audit            | `AuditLog` : qui, quoi, sur quel objet, quand, sans contenu. Tout accès d'un proche y est tracé.                                                                                                                                        |
+| RGPD             | Consentements versionnés et journalisés, contrôlés à chaque requête ; journal d'accès ; export complet sans secret ; effacement du compte, des fichiers et des traces dérivées (voir « Protection des données »).                       |
+| Configuration    | En production, l'API refuse de démarrer avec un secret d'exemple, un secret JWT de moins de 64 caractères, un CORS non HTTPS ou un stockage non chiffré.                                                                                |
 
 ## Principes
 
@@ -530,18 +541,16 @@ Limites connues :
 
 1. Écrans manquants sur web et mobile : analyse de documents, historique, proches, mode parent,
    catalogue matériel. Leur page les présente comme « en construction ».
-2. Rappels : récurrences calculées en UTC ; prendre en compte le fuseau horaire du profil
-   (`User.timezone`) dans `core/recurrence` puis dans `ReminderNotifier`.
-3. Push : exploiter les accusés différés d'Expo (receipts) ; supervision de l'outbox
+2. Push : exploiter les accusés différés d'Expo (receipts) ; supervision de l'outbox
    (`events.health()` : événements en attente et abandonnés) et des files (alertes).
-4. Écritures concurrentes hors ligne : contrôle optimiste (`If-Match` sur `updatedAt`) pour
+3. Écritures concurrentes hors ligne : contrôle optimiste (`If-Match` sur `updatedAt`) pour
    signaler un conflit plutôt que d'écraser.
-5. Brain Scan : OCR côté serveur pour les PDF sans couche texte (le flux actuel reçoit le
+4. Brain Scan : OCR côté serveur pour les PDF sans couche texte (le flux actuel reçoit le
    texte reconnu sur l'appareil), puis reconnaissance enrichie du catalogue.
-6. Adaptateurs de paiement (App Store Server Notifications v2, Google RTDN, Stripe) vers
+5. Adaptateurs de paiement (App Store Server Notifications v2, Google RTDN, Stripe) vers
    `POST /v1/billing/events`, et prix affichés depuis les boutiques. Changement d'adresse
    e-mail (avec revérification).
-7. Mobile : projet EAS, clés FCM et APNs, puis essais sur de vrais téléphones et publication
+6. Mobile : projet EAS, clés FCM et APNs, puis essais sur de vrais téléphones et publication
    dans les boutiques.
-8. Session web : les jetons sont dans IndexedDB, lisibles par un script injecté. Étudier un
-   cookie `HttpOnly` et une politique CSP stricte avant la production.
+7. Session web : les jetons sont dans IndexedDB. La CSP stricte empêche un script injecté de
+   s'exécuter ; un cookie `HttpOnly` ajouterait une seconde barrière.

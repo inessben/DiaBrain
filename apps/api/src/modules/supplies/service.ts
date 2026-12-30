@@ -5,6 +5,7 @@ import {
   type SupplyItemInput,
 } from '@diabrain/core';
 import type { PrismaClient, SupplyCategory, SupplyItem } from '@prisma/client';
+import { lockRow, type Db } from '../../lib/db.js';
 import { mapEnums, toDb } from '../../lib/enums.js';
 import { notFound } from '../../lib/errors.js';
 import type { AccessService } from '../../services/access.js';
@@ -86,9 +87,11 @@ export class SupplyService {
   /** Une quantité envoyée ici est un inventaire : l'écart est historisé comme ajustement. */
   async update(userId: string, profileId: string, id: string, input: Partial<SupplyItemInput>) {
     await this.access.profile(userId, profileId, 'stocks', 'write');
-    const current = await this.find(profileId, id);
     await this.assertCatalogItem(input.catalogItemId);
     const item = await this.db.$transaction(async (tx) => {
+      // Écart calculé sur la quantité du moment, pas sur celle d'avant un mouvement simultané.
+      await lockRow(tx, 'SupplyItem', id);
+      const current = await this.find(profileId, id, tx);
       await tx.supplyItem.update({ where: { id }, data: toData(input) });
       const delta = input.quantity === undefined ? 0 : input.quantity - current.quantity;
       if (delta === 0) return tx.supplyItem.findUniqueOrThrow({ where: { id } });
@@ -167,8 +170,8 @@ export class SupplyService {
     return rows.map((r) => mapEnums(r, ['reason']));
   }
 
-  private async find(profileId: string, id: string) {
-    const item = await this.db.supplyItem.findFirst({ where: { id, profileId } });
+  private async find(profileId: string, id: string, db: Db = this.db) {
+    const item = await db.supplyItem.findFirst({ where: { id, profileId } });
     if (!item) throw notFound();
     return item;
   }

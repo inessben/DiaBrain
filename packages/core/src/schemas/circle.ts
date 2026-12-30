@@ -1,7 +1,7 @@
 import { z } from 'zod';
 import { CIRCLE_ROLES, SHAREABLE_FEATURES, validateShare } from '../permissions.js';
 import { emailSchema } from './auth.js';
-import { idSchema } from './common.js';
+import { dateSchema, idSchema } from './common.js';
 
 const SHARE_MESSAGES = {
   VIEWER_CANNOT_WRITE: 'Un proche en lecture seule ne peut rien modifier.',
@@ -14,7 +14,7 @@ const shareFields = {
   /** Fonctionnalités modifiables (sous-ensemble). Absent : tout ce qui est partagé, sauf viewer. */
   writeFeatures: z.array(z.enum(SHAREABLE_FEATURES)).optional(),
   /** Partage temporaire (garde, séjour, voyage scolaire) : sans effet après cette date. */
-  expiresAt: z.coerce.date().nullable().optional(),
+  expiresAt: dateSchema.nullable().optional(),
 };
 
 const checkShare = (

@@ -11,14 +11,16 @@ import {
   type SupplyItemInput,
   type TripInput,
 } from '@diabrain/core';
-import type {
-  AppNotification,
-  Bag,
-  EntityTypes,
-  Reminder,
-  Supply,
-  Tables,
-  Trip,
+import {
+  timeZoneOf,
+  type AppNotification,
+  type Bag,
+  type EntityTypes,
+  type ProfileScope,
+  type Reminder,
+  type Supply,
+  type Tables,
+  type Trip,
 } from './entities.js';
 
 /** Corps JSON d'une saisie : les dates voyagent en ISO 8601. */
@@ -277,7 +279,7 @@ export function applyMutation(t: Tables, m: Mutation, at: string): void {
  * Champs calculés par l'API, refaits ici avec les mêmes règles : une copie ouverte trois
  * jours plus tard, sans réseau, doit montrer les péremptions et l'agenda d'aujourd'hui.
  */
-export function derive(t: Tables, now: Date): Tables {
+export function derive(t: Tables, now: Date, scope: readonly ProfileScope[] = []): Tables {
   const map = <T>(table: Record<string, T>, f: (v: T) => T) =>
     Object.fromEntries(Object.entries(table).map(([id, v]) => [id, f(v)]));
   return {
@@ -291,7 +293,12 @@ export function derive(t: Tables, now: Date): Tables {
     reminder: map(t.reminder, (r) => ({
       ...r,
       nextAt: r.active
-        ? (nextOccurrence(new Date(r.firstAt), r.rrule, now)?.toISOString() ?? null)
+        ? (nextOccurrence(
+            new Date(r.firstAt),
+            r.rrule,
+            now,
+            timeZoneOf(scope, r.profileId),
+          )?.toISOString() ?? null)
         : null,
     })),
     trip: map(t.trip, (x) => ({

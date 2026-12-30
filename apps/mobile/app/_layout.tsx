@@ -9,11 +9,12 @@ import { usePalette } from '../theme';
 
 /** Rappels reprogrammés dès qu'ils changent, ici ou sur un autre appareil. */
 function useScheduledReminders() {
-  const { status, tables, scope, problem } = useDiaBrain();
+  const { status, tables, scope, problem, consentRequired } = useDiaBrain();
   const signature = JSON.stringify([
     status,
     problem,
-    scope.map((s) => s.profileId),
+    consentRequired,
+    scope.map((s) => [s.profileId, s.timeZone]),
     Object.values(tables.reminder).map((r) => [r.id, r.updatedAt, r.active, r.firstAt, r.title]),
   ]);
   useEffect(() => {

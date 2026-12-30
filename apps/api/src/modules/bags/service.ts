@@ -1,5 +1,6 @@
 import { readyCheck, refillFromStock, type BagInput, type BagItemInput } from '@diabrain/core';
 import type { Bag, BagActivity, BagItem, Prisma, PrismaClient, SupplyItem } from '@prisma/client';
+import { lockRow, type Db } from '../../lib/db.js';
 import { mapEnums, toDb } from '../../lib/enums.js';
 import { notFound } from '../../lib/errors.js';
 import type { AccessService } from '../../services/access.js';
@@ -70,17 +71,18 @@ export class BagService {
 
   async create(userId: string, profileId: string, input: BagInput) {
     const { plan, ownerId } = await this.access.profile(userId, profileId, 'smart-bags', 'write');
-    await this.quotas.assert(plan, 'maxBags', { ownerId, profileId });
     await this.assertSupplies(profileId, input.items);
-    const bag = await this.db.bag.create({
-      data: {
-        profileId,
-        name: input.name,
-        activity: toDb<BagActivity>(input.activity),
-        items: { create: input.items },
-      },
-      include: withItems,
-    });
+    const bag = await this.quotas.reserve(plan, 'maxBags', { ownerId, profileId }, (tx) =>
+      tx.bag.create({
+        data: {
+          profileId,
+          name: input.name,
+          activity: toDb<BagActivity>(input.activity),
+          items: { create: input.items },
+        },
+        include: withItems,
+      }),
+    );
     await this.audit.record({
       actorId: userId,
       profileId,
@@ -167,6 +169,7 @@ export class BagService {
     await this.access.profile(userId, profileId, 'ready-check', 'write');
     await this.access.profile(userId, profileId, 'stocks', 'write');
     const moves = await this.db.$transaction(async (tx) => {
+      await lockRow(tx, 'Bag', id);
       const bag = await tx.bag.findFirst({ where: { id, profileId }, include: withItems });
       if (!bag) throw notFound();
       const stock = new Map(
@@ -216,8 +219,10 @@ export class BagService {
   async reset(userId: string, profileId: string, id: string, returnToStock = false) {
     await this.access.profile(userId, profileId, 'ready-check', 'write');
     if (returnToStock) await this.access.profile(userId, profileId, 'stocks', 'write');
-    const current = await this.find(profileId, id);
     const supplies = await this.db.$transaction(async (tx) => {
+      // Contenu lu après la réservation : un second envoi trouve le sac déjà vide.
+      await lockRow(tx, 'Bag', id);
+      const current = await this.find(profileId, id, tx);
       const out: { supply: SupplyItem; delta: number }[] = [];
       if (returnToStock) {
         for (const item of current.items) {
@@ -263,8 +268,8 @@ export class BagService {
     return presentBag(bag);
   }
 
-  private async find(profileId: string, id: string): Promise<BagWithItems> {
-    const bag = await this.db.bag.findFirst({ where: { id, profileId }, include: withItems });
+  private async find(profileId: string, id: string, db: Db = this.db): Promise<BagWithItems> {
+    const bag = await db.bag.findFirst({ where: { id, profileId }, include: withItems });
     if (!bag) throw notFound();
     return bag;
   }

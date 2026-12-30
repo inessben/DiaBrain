@@ -356,11 +356,13 @@ function DateField({
 export function Form({
   fields,
   submit,
+  kind = 'primary',
   onSubmit,
   onCancel,
 }: {
   fields: readonly FieldSpec[];
   submit: string;
+  kind?: Kind;
   onSubmit: (values: FormValues) => Promise<unknown>;
   onCancel?: () => void;
 }) {
@@ -440,7 +442,7 @@ export function Form({
       <View style={s.actions}>
         <Button
           label={busy ? 'Un instant' : submit}
-          kind="primary"
+          kind={kind}
           disabled={busy}
           onPress={() => void send()}
         />

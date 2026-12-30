@@ -9,6 +9,7 @@ import {
   type QuotaKey,
 } from '@diabrain/core';
 import type { PrismaClient } from '@prisma/client';
+import { lockKey, type Db, type Tx } from '../lib/db.js';
 import { quotaExceeded } from '../lib/errors.js';
 
 const MB = 1024 * 1024;
@@ -49,14 +50,14 @@ export class QuotaService {
   constructor(private readonly db: PrismaClient) {}
 
   /** Usage actuel. Espace DiaVault : en octets. */
-  async used(key: QuotaKey, ctx: QuotaContext): Promise<number> {
+  async used(key: QuotaKey, ctx: QuotaContext, db: Db = this.db): Promise<number> {
     const profileId = this.requireProfile(key, ctx);
     switch (key) {
       case 'maxProfiles':
-        return this.db.profile.count({ where: { ownerId: ctx.ownerId } });
+        return db.profile.count({ where: { ownerId: ctx.ownerId } });
       case 'vaultStorageMb': {
         // Envois en attente inclus : un envoi non finalisé réserve sa place.
-        const sum = await this.db.vaultDocument.aggregate({
+        const sum = await db.vaultDocument.aggregate({
           // Un fichier refusé est supprimé du stockage : il ne compte plus.
           where: { profile: { ownerId: ctx.ownerId }, processingStatus: { not: 'REJECTED' } },
           _sum: { sizeBytes: true },
@@ -64,7 +65,7 @@ export class QuotaService {
         return sum._sum.sizeBytes ?? 0;
       }
       case 'maxScansPerMonth': {
-        const counter = await this.db.usageCounter.findUnique({
+        const counter = await db.usageCounter.findUnique({
           where: {
             userId_metric_period: { userId: ctx.ownerId, metric: 'scans', period: monthOf() },
           },
@@ -72,12 +73,12 @@ export class QuotaService {
         return counter?.count ?? 0;
       }
       case 'maxBags':
-        return this.db.bag.count({ where: { profileId } });
+        return db.bag.count({ where: { profileId } });
       case 'maxActiveReminders':
         // Seuls les rappels manuels comptent : les rappels automatiques ne coûtent rien.
-        return this.db.reminder.count({ where: { profileId, active: true, sourceType: null } });
+        return db.reminder.count({ where: { profileId, active: true, sourceType: null } });
       case 'maxCircleMembers':
-        return this.db.circleMember.count({
+        return db.circleMember.count({
           where: {
             profileId,
             revokedAt: null,
@@ -101,8 +102,31 @@ export class QuotaService {
     });
   }
 
-  async assert(plan: Plan, key: QuotaKey, ctx: QuotaContext, amount = 1): Promise<void> {
-    this.check(plan, key, await this.used(key, ctx), amount);
+  /**
+   * Contrôle puis création dans une même transaction, une demande à la fois par compte ou par
+   * bénéficiaire : plusieurs créations simultanées ne dépassent pas la limite.
+   */
+  async reserve<T>(
+    plan: Plan,
+    key: QuotaKey,
+    ctx: QuotaContext,
+    create: (tx: Tx) => Promise<T>,
+    amount = 1,
+  ): Promise<T> {
+    return this.db.$transaction(async (tx) => {
+      // Sans limite, rien à protéger : ni attente ni comptage.
+      if (Number.isFinite(PLAN_LIMITS[plan][key])) {
+        await this.lock(tx, key, ctx);
+        this.check(plan, key, await this.used(key, ctx, tx), amount);
+      }
+      return create(tx);
+    });
+  }
+
+  /** Une seule demande à la fois sur ce quota, jusqu'à la fin de la transaction. */
+  async lock(tx: Tx, key: QuotaKey, ctx: QuotaContext): Promise<void> {
+    const scope = QUOTA_SCOPE[key] === 'account' ? ctx.ownerId : this.requireProfile(key, ctx);
+    await lockKey(tx, `${key}:${scope}`);
   }
 
   /** Compteur mensuel : contrôle et consommation en une seule écriture conditionnelle. */

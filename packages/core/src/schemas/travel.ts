@@ -1,11 +1,11 @@
 import { z } from 'zod';
-import { nonEmptyText, optionalNote } from './common.js';
+import { dateSchema, nonEmptyText, optionalNote } from './common.js';
 
 /** Champs d'un voyage, sans règle croisée : base des mises à jour partielles. */
 export const tripFieldsSchema = z.object({
   destination: nonEmptyText,
-  startDate: z.coerce.date(),
-  endDate: z.coerce.date(),
+  startDate: dateSchema,
+  endDate: dateSchema,
   timezoneChange: z.boolean().default(false),
   /** Unités de réserve ajoutées à chaque consommable planifié, choisies par l'utilisateur. */
   spareUnits: z.number().int().min(0).max(50).default(0),

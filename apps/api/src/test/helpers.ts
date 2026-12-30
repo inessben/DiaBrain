@@ -1,8 +1,9 @@
 import { randomUUID } from 'node:crypto';
-import { PrismaClient } from '@prisma/client';
+import type { PrismaClient } from '@prisma/client';
 import { buildApp } from '../app.js';
 import { loadEnv } from '../config/env.js';
 import type { FileScanner } from '../lib/antivirus.js';
+import { createDb } from '../lib/db.js';
 import { MemoryMailer, tokenFromMail } from '../lib/mail.js';
 import { MemoryPushGateway } from '../lib/push.js';
 import { createMemoryStorage } from '../lib/storage/memory.js';
@@ -35,13 +36,15 @@ export const testScanner: FileScanner = {
 
 export async function createTestApp() {
   const env = testEnv();
-  const db = new PrismaClient({ datasourceUrl: env.DATABASE_URL });
+  const db = createDb(env.DATABASE_URL);
   const storage = createMemoryStorage();
   const mailer = new MemoryMailer();
   const push = new MemoryPushGateway();
   const app = await buildApp(env, { db, storage, mailer, push, scanner: testScanner });
   return {
     app,
+    /** Routes exposées : « MÉTHODE /chemin ». */
+    routes: listRoutes(app.printRoutes({ commonPrefix: false })),
     db,
     storage,
     mailer,
@@ -51,6 +54,19 @@ export async function createTestApp() {
       await db.$disconnect();
     },
   };
+}
+
+/** Reconstitue les chemins complets à partir de l'arbre imprimé par Fastify. */
+function listRoutes(tree: string): string[] {
+  const parents: string[] = [];
+  return tree.split('\n').flatMap((line) => {
+    const m = /^((?:[│ ] {3})*)[├└]── (\S*)(?: \((.+)\))?$/.exec(line);
+    if (!m) return [];
+    const depth = m[1]!.length / 4;
+    const path = (parents[depth - 1] ?? '') + m[2]!;
+    parents[depth] = path;
+    return (m[3] ?? '').split(', ').flatMap((method) => (method ? [`${method} ${path}`] : []));
+  });
 }
 
 type App = Awaited<ReturnType<typeof createTestApp>>['app'];

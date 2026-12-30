@@ -110,6 +110,7 @@ export class AuthService {
         where: { familyId: session.familyId, revokedAt: null },
         data: { revokedAt: new Date() },
       });
+      await this.forgetPush(session.userId, session.familyId);
       await this.audit.record({
         actorId: session.userId,
         action: 'session-reuse',
@@ -145,6 +146,7 @@ export class AuthService {
       where: { userId, revokedAt: null },
       data: { revokedAt: new Date() },
     });
+    await this.forgetPush(userId);
     await this.audit.record({ actorId: userId, action: 'logout', entity: 'Session' });
   }
 
@@ -247,6 +249,7 @@ export class AuthService {
     currentPassword: string,
     newPassword: string,
     client: ClientInfo = {},
+    currentSessionId?: string,
   ): Promise<AuthTokens> {
     const user = await this.db.user.findUniqueOrThrow({ where: { id: userId } });
     if (!(await verifyPassword(currentPassword, user.passwordHash))) {
@@ -259,17 +262,26 @@ export class AuthService {
       where: { id: userId },
       data: { passwordHash: await hashPassword(newPassword), passwordChangedAt: new Date() },
     });
-    await this.afterPasswordChange(userId, user.email);
-    return this.issue(userId, randomToken(16), client);
+    const sessionId = randomToken(16);
+    // Cet appareil reste connecté, sous une nouvelle session : ses notifications le suivent.
+    if (currentSessionId) {
+      await this.db.pushDevice.updateMany({
+        where: { userId, sessionId: currentSessionId },
+        data: { sessionId },
+      });
+    }
+    await this.afterPasswordChange(userId, user.email, sessionId);
+    return this.issue(userId, sessionId, client);
   }
 
   // --- Interne --------------------------------------------------------------------------
 
-  private async afterPasswordChange(userId: string, email: string) {
+  private async afterPasswordChange(userId: string, email: string, keepSessionId?: string) {
     await this.db.session.updateMany({
       where: { userId, revokedAt: null },
       data: { revokedAt: new Date() },
     });
+    await this.forgetPush(userId, undefined, keepSessionId);
     await this.db.authToken.updateMany({
       where: { userId, purpose: 'RESET_PASSWORD', usedAt: null },
       data: { usedAt: new Date() },
@@ -352,9 +364,33 @@ export class AuthService {
       where: { userId, familyId, revokedAt: null },
       data: { revokedAt: new Date() },
     });
+    await this.forgetPush(userId, familyId);
     if (result.count > 0)
       await this.audit.record({ actorId: userId, action: 'logout', entity: 'Session' });
     return result;
+  }
+
+  /** Une session révoquée ne doit plus rien recevoir : ses inscriptions push disparaissent. */
+  private async forgetPush(userId: string, sessionId?: string, exceptSessionId?: string) {
+    await this.db.pushDevice.deleteMany({
+      where: {
+        userId,
+        ...(sessionId && { sessionId }),
+        // Inscriptions anciennes sans session connue : supprimées elles aussi.
+        ...(exceptSessionId && {
+          OR: [{ sessionId: null }, { sessionId: { not: exceptSessionId } }],
+        }),
+      },
+    });
+  }
+
+  /** Entretien : sessions et jetons d'e-mail arrivés à échéance, devenus inutilisables. */
+  async purgeExpired(now = new Date()): Promise<number> {
+    const [sessions, tokens] = await Promise.all([
+      this.db.session.deleteMany({ where: { expiresAt: { lt: now } } }),
+      this.db.authToken.deleteMany({ where: { expiresAt: { lt: now } } }),
+    ]);
+    return sessions.count + tokens.count;
   }
 
   private async issue(userId: string, familyId: string, client: ClientInfo): Promise<AuthTokens> {

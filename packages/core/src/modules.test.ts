@@ -65,6 +65,66 @@ describe('récurrence des rappels (RRULE)', () => {
   });
 });
 
+describe('récurrence et changement d’heure', () => {
+  const paris = { timeZone: 'Europe/Paris' };
+
+  it('garde l’heure locale en été comme en hiver', () => {
+    const first = new Date('2027-03-26T07:00:00Z'); // vendredi 8 h à Paris
+    expect(iso(nextOccurrences(first, 'FREQ=DAILY', { from: first, limit: 4, ...paris }))).toEqual([
+      '2027-03-26T07:00:00.000Z',
+      '2027-03-27T07:00:00.000Z',
+      '2027-03-28T06:00:00.000Z',
+      '2027-03-29T06:00:00.000Z',
+    ]);
+    for (const rule of ['FREQ=DAILY', 'FREQ=WEEKLY', 'FREQ=WEEKLY;BYDAY=MO,FR', 'FREQ=MONTHLY']) {
+      const winter = nextOccurrence(first, rule, new Date('2030-12-01'), 'Europe/Paris')!;
+      const summer = nextOccurrence(first, rule, new Date('2030-07-01'), 'Europe/Paris')!;
+      expect([winter.getUTCHours(), summer.getUTCHours()]).toEqual([7, 6]);
+    }
+  });
+
+  it('décale une heure inexistante, et ne répète pas une heure double', () => {
+    const spring = new Date('2027-03-27T01:30:00Z'); // 2 h 30 à Paris
+    expect(
+      iso(nextOccurrences(spring, 'FREQ=DAILY', { from: spring, limit: 3, ...paris })),
+    ).toEqual(['2027-03-27T01:30:00.000Z', '2027-03-28T01:30:00.000Z', '2027-03-29T00:30:00.000Z']);
+    const autumn = new Date('2027-10-30T00:30:00Z'); // 2 h 30 à Paris
+    expect(
+      iso(nextOccurrences(autumn, 'FREQ=DAILY', { from: autumn, limit: 3, ...paris })),
+    ).toEqual(['2027-10-30T00:30:00.000Z', '2027-10-31T00:30:00.000Z', '2027-11-01T01:30:00.000Z']);
+    // Premier rappel posé sur la seconde 2 h 30 : sa date exacte est respectée.
+    const second = new Date('2027-10-31T01:30:00Z');
+    expect(nextOccurrence(second, 'FREQ=DAILY', second, 'Europe/Paris')).toEqual(second);
+  });
+
+  it('prend le jour de la semaine et la fin dans le fuseau du rappel', () => {
+    const first = new Date('2027-01-05T01:00:00Z'); // lundi 4, 20 h à Montréal
+    const montreal = { from: first, limit: 9, timeZone: 'America/Montreal' };
+    expect(iso(nextOccurrences(first, 'FREQ=WEEKLY;BYDAY=MO;COUNT=2', montreal))).toEqual([
+      '2027-01-05T01:00:00.000Z',
+      '2027-01-12T01:00:00.000Z',
+    ]);
+    // Dernier jour inclus : le 6 à 20 h, déjà le 7 en UTC.
+    expect(nextOccurrences(first, 'FREQ=DAILY;UNTIL=20270106', montreal)).toHaveLength(3);
+  });
+});
+
+describe('récurrences anciennes', () => {
+  it('jours choisis : mêmes dates qu’en comptant depuis le départ, sans tout parcourir', () => {
+    const first = new Date('1990-01-03T08:30:00Z'); // mercredi
+    for (const rule of ['FREQ=WEEKLY;BYDAY=MO,WE,FR', 'FREQ=WEEKLY;INTERVAL=3;BYDAY=SU,TU']) {
+      for (const day of [0, 1, 5, 12, 20]) {
+        const from = new Date(Date.UTC(2026, 11, 1 + day, 9));
+        const window = { from, limit: 6 };
+        // COUNT interdit le saut : c'est le calcul complet, qui sert de référence.
+        expect(nextOccurrences(first, rule, window)).toEqual(
+          nextOccurrences(first, `${rule};COUNT=10000`, window),
+        );
+      }
+    }
+  });
+});
+
 describe('Brain Scan', () => {
   const text = `ORDONNANCE
 Fait le 12/01/2027

@@ -286,6 +286,7 @@ function ConsentPanel() {
         onAction={() => client.setConsent('health-data', true)}
       />
       <LinkButton label="Exporter ou supprimer mes données" href="/reglages" />
+      <LinkButton label="Politique de confidentialité" href="/confidentialite" />
     </Panel>
   );
 }

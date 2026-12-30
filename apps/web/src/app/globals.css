@@ -1229,6 +1229,14 @@ main:focus {
   font-size: 0.95rem;
 }
 
+.site-footer__legal {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0 24px;
+  list-style: none;
+  padding: 0;
+}
+
 .site-footer__bottom a {
   display: inline-flex;
   align-items: center;
@@ -1239,6 +1247,86 @@ main:focus {
 
 @media (max-width: 860px) {
   .site-footer__top {
+    grid-template-columns: 1fr;
+  }
+}
+
+/* ---------- Pages légales ---------- */
+
+.legal {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 2.4fr);
+  gap: 32px 64px;
+  align-items: start;
+  padding-block: clamp(32px, 5vw, 56px) var(--section);
+}
+
+.legal__index {
+  padding: 24px;
+  border-radius: var(--radius-l);
+  background: var(--tint);
+}
+
+.legal__index-title {
+  font-size: 1.1rem;
+  font-weight: 800;
+  margin-bottom: 8px;
+}
+
+.legal__index ul {
+  list-style: none;
+  padding: 0;
+}
+
+.legal__index a {
+  display: flex;
+  align-items: center;
+  min-height: 44px;
+  color: var(--blue);
+  font-weight: 700;
+  text-underline-offset: 3px;
+}
+
+.legal__index a:hover {
+  text-decoration-thickness: 2px;
+}
+
+.legal__text {
+  display: grid;
+  gap: 40px;
+  max-width: 68ch;
+  overflow-wrap: anywhere;
+}
+
+.legal__text section {
+  display: grid;
+  gap: 14px;
+}
+
+.legal__text h2 {
+  font-size: clamp(1.4rem, 2.6vw, 1.8rem);
+  font-weight: 800;
+  letter-spacing: -0.02em;
+  line-height: 1.15;
+}
+
+.legal__text ul {
+  display: grid;
+  gap: 10px;
+  padding-left: 1.2em;
+}
+
+/* Passage à compléter : visible sans dépendre de la seule couleur (crochets et soulignement). */
+.legal__text mark {
+  background: var(--tint-strong);
+  color: var(--ink);
+  font-weight: 700;
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+
+@media (max-width: 860px) {
+  .legal {
     grid-template-columns: 1fr;
   }
 }

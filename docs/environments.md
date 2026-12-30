@@ -82,6 +82,13 @@ Exigences d'hébergement (données de santé) :
 - `TRUST_PROXY=true` derrière un load balancer, pour que la limite de débit voie la vraie IP.
 - Sauvegardes chiffrées de la base, avec restauration testée régulièrement.
 
+## Pages légales
+
+Textes communs au web et au mobile dans `packages/core/src/legal.ts`. Avant l'ouverture : remplacer
+chaque `[À COMPLÉTER : …]`, puis faire relire par un juriste. L'avis « Texte provisoire » disparaît
+de lui-même quand il n'en reste plus. Les durées annoncées suivent `jobs.ts` et les variables par
+défaut ; le journal d'accès (`AuditLog`) n'a pas de purge automatique.
+
 ## Site web
 
 `pnpm --filter @diabrain/web build` demande `NEXT_PUBLIC_API_URL` et, dès que l'API est en HTTPS,

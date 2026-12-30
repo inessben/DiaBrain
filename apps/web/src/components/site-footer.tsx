@@ -1,5 +1,6 @@
 import Link from 'next/link';
 import { MEDICAL_DISCLAIMER } from '@diabrain/core';
+import { LegalLinks } from './legal';
 
 export function SiteFooter() {
   return (
@@ -30,7 +31,9 @@ export function SiteFooter() {
         DiaBrain<span className="dot">.</span>
       </p>
       <div className="container site-footer__bottom">
-        <span>DiaBrain</span>
+        <nav aria-label="Informations légales">
+          <LegalLinks />
+        </nav>
         <a href="#contenu">Revenir en haut</a>
       </div>
     </footer>

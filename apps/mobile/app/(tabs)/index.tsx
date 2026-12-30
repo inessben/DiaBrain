@@ -9,6 +9,7 @@ import {
 } from '@diabrain/core';
 import { type Href } from 'expo-router';
 import { SectionList, StyleSheet, Text, View } from 'react-native';
+import { LegalLinks } from '../../components/legal';
 import { Screen } from '../../components/screen';
 import { MyBrain } from '../../components/screens';
 import { LinkButton, LinkPressable, Subtitle } from '../../components/ui';
@@ -115,7 +116,12 @@ function Welcome() {
           <Text style={s.rowSummary}>{item.summary}</Text>
         </LinkPressable>
       )}
-      ListFooterComponent={<Text style={s.disclaimer}>{MEDICAL_DISCLAIMER}</Text>}
+      ListFooterComponent={
+        <View style={s.footer}>
+          <Text style={s.disclaimer}>{MEDICAL_DISCLAIMER}</Text>
+          <LegalLinks />
+        </View>
+      }
     />
   );
 }
@@ -165,5 +171,6 @@ const styles = (c: Palette) =>
     rowName: { flexShrink: 1, fontSize: 20, fontWeight: '800', letterSpacing: -0.4, color: c.ink },
     plus: { fontSize: 13, fontWeight: '700', color: c.plus },
     rowSummary: { marginTop: 4, fontSize: 15, lineHeight: 21, color: c.inkSoft },
-    disclaimer: { marginTop: 32, fontSize: 13, lineHeight: 19, color: c.inkSoft },
+    footer: { marginTop: 32, gap: 12 },
+    disclaimer: { fontSize: 13, lineHeight: 19, color: c.inkSoft },
   });

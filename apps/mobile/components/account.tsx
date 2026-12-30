@@ -24,6 +24,7 @@ import {
   type NotificationState,
 } from '../lib/notifications';
 import { deviceSettings } from '../lib/platform';
+import { LegalLinks } from './legal';
 import { Page, SyncStatus } from './screen';
 import {
   ActionButton,
@@ -106,6 +107,11 @@ export function RegisterScreen() {
       <Text style={s.text}>
         {label} : {description}
       </Text>
+      <Text style={s.text}>
+        En créant un compte, vous acceptez les conditions d&apos;utilisation. La politique de
+        confidentialité explique l&apos;usage de vos données.
+      </Text>
+      <LegalLinks only={['terms', 'privacy']} />
       <Form
         fields={[
           {
@@ -276,6 +282,9 @@ export function SettingsScreen() {
       <ConsentsPanel />
       <ExportPanel />
       <DeletePanel />
+      <Panel title="Informations légales">
+        <LegalLinks />
+      </Panel>
     </SignedIn>
   );
 }

@@ -15,5 +15,6 @@ export * from './regions.js';
 export * from './catalog.js';
 export * from './files.js';
 export * from './notifications.js';
+export * from './legal.js';
 export * from './reliability.js';
 export * from './schemas/index.js';

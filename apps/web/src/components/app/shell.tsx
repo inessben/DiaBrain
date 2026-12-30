@@ -281,6 +281,9 @@ function ConsentPanel() {
         <Link href="/reglages" className="text-link">
           Exporter ou supprimer mes données
         </Link>
+        <Link href="/confidentialite" className="text-link">
+          Politique de confidentialité
+        </Link>
       </div>
     </section>
   );

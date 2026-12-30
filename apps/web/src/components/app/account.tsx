@@ -1,6 +1,6 @@
 'use client';
 
-import { CONSENTS } from '@diabrain/core';
+import { CONSENTS, getLegalDocument, type LegalId } from '@diabrain/core';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import { useEffect, useState, type ReactNode } from 'react';
@@ -80,6 +80,14 @@ export function LoginPage() {
   );
 }
 
+/** Nouvel onglet : la saisie en cours n'est pas perdue. */
+const LegalLink = ({ id, children }: { id: LegalId; children: string }) => (
+  <a href={getLegalDocument(id).path} target="_blank" rel="noopener" className="text-link">
+    {children}
+    <span className="visually-hidden"> (nouvel onglet)</span>
+  </a>
+);
+
 export function RegisterPage() {
   useEnter();
   const { label, description } = CONSENTS['health-data'];
@@ -121,6 +129,12 @@ export function RegisterPage() {
           name="news"
           label="Recevoir les nouveautés de DiaBrain par e-mail (facultatif)"
         />
+        <p>
+          En créant un compte, vous acceptez les{' '}
+          <LegalLink id="terms">conditions d&apos;utilisation</LegalLink>. La{' '}
+          <LegalLink id="privacy">politique de confidentialité</LegalLink> explique l&apos;usage de
+          vos données.
+        </p>
       </Form>
       <p>
         Déjà un compte ?{' '}

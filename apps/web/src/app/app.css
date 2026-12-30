@@ -282,6 +282,7 @@ html[data-session='expired'] .presentation--urgent {
 
 .form > .notice,
 .form > .check,
+.form > p,
 .form__actions,
 .fieldset {
   grid-column: 1 / -1;

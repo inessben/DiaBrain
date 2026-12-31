@@ -153,7 +153,8 @@ Les mots de passe sont hachés à coût réduit pendant les tests (`src/test/set
 ailleurs.
 
 Non couvert par les tests automatiques : l'interface web et mobile, un vrai téléphone, les vraies
-boutiques d'applications, le stockage S3 réel, l'antivirus réel.
+boutiques d'applications, le stockage S3 réel, l'antivirus réel. Les deux derniers se vérifient sur le
+staging avec `scripts/staging-check.mjs` ([staging.md](staging.md)).
 
 ## Mesures de référence
 

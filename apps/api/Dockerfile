@@ -18,7 +18,9 @@ COPY apps/api apps/api
 RUN pnpm --filter @diabrain/core build && pnpm --filter @diabrain/api build
 
 # Paquet autonome de l'API : dépendances de production seulement (pas de Next, Expo, CLI Prisma…).
+# `deploy` y laisse un client Prisma vide : l'effacer, sinon `cp` range le vrai client dedans.
 RUN pnpm --filter @diabrain/api deploy --legacy --prod /out \
+  && rm -rf /out/node_modules/.prisma \
   && cp -r node_modules/.prisma /out/node_modules/.prisma \
   && rm -rf /out/src /out/prisma/seed.ts /out/vitest.config.ts /out/tsconfig*.json
 

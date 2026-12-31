@@ -49,3 +49,9 @@ jobs:
     steps:
       - uses: actions/checkout@v4
       - run: docker build -f apps/api/Dockerfile --target runtime -t diabrain-api:ci .
+      # L'image doit charger l'application et le vrai client Prisma, pas seulement se construire.
+      - run: >-
+          docker run --rm diabrain-api:ci node --input-type=module -e
+          "await import('/app/dist/app.js');
+          const { PrismaClient } = await import('@prisma/client');
+          new PrismaClient({ datasourceUrl: 'postgresql://ci:ci@localhost/ci' });"

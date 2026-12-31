@@ -41,7 +41,8 @@ Sécurité et confidentialité des données, personnalisation et fiabilité. Dia
 
 Monorepo TypeScript (pnpm + Turborepo). Détails dans [docs/architecture.md](docs/architecture.md)
 (couches, routes, sécurité) et [docs/environments.md](docs/environments.md) (local, tests, CI,
-staging, production), exploitation et évolution dans [docs/maintenance.md](docs/maintenance.md).
+staging, production), exploitation et évolution dans [docs/maintenance.md](docs/maintenance.md),
+mise en service du staging dans [docs/staging.md](docs/staging.md).
 
 | Dossier           | Rôle                                                             |
 | ----------------- | ---------------------------------------------------------------- |

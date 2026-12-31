@@ -62,6 +62,8 @@ Une migration ne doit jamais être modifiée une fois fusionnée. En production,
 
 ## Staging et production
 
+Mise en service pas à pas et essai complet : [staging.md](staging.md).
+
 Image de l'API (build depuis la racine) :
 
 ```bash

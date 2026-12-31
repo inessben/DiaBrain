@@ -8,6 +8,7 @@ import { createIntegrations, type Integrations } from './integrations.js';
 import { createJobs } from './jobs.js';
 import { createDb } from './lib/db.js';
 import { JobRunner } from './lib/job-runner.js';
+import { httpLoggerOptions } from './lib/logger.js';
 import { accountRoutes } from './modules/account/routes.js';
 import { privacyRoutes } from './modules/privacy/routes.js';
 import { authRoutes } from './modules/auth/routes.js';
@@ -44,22 +45,7 @@ export async function buildApp(env: Env, deps: AppDeps = {}) {
   const app = Fastify({
     trustProxy: env.TRUST_PROXY,
     bodyLimit: 1024 * 1024, // Les fichiers passent par le stockage objet, jamais par l'API.
-    logger:
-      env.NODE_ENV === 'test'
-        ? false
-        : {
-            level: env.LOG_LEVEL,
-            base: { env: env.APP_ENV },
-            // Ne jamais journaliser de données de santé, d'identification ni de secrets.
-            redact: {
-              paths: [
-                'req.headers.authorization',
-                'req.headers.cookie',
-                'res.headers["set-cookie"]',
-              ],
-              censor: '[masqué]',
-            },
-          },
+    logger: env.NODE_ENV === 'test' ? false : httpLoggerOptions(env),
   });
 
   const { db: injectedDb, ...overrides } = deps;

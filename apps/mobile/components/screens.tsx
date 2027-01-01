@@ -8,6 +8,7 @@ import {
   SUPPLY_LABELS,
   actionsFor,
   agenda,
+  firstSteps,
   formatDay,
   formatMoment,
   listOf,
@@ -35,15 +36,19 @@ import { type Href } from 'expo-router';
 import { useState, type ReactNode } from 'react';
 import { Linking, Pressable, Text, View } from 'react-native';
 import { client, fromIsoDay, toIsoDay } from '../lib/diabrain';
+import { Icon } from './icons';
 import { Screen, type ScreenProps } from './screen';
 import {
   ActionButton,
   Button,
   Empty,
   Form,
+  IconButton,
   LinkButton,
   LinkPressable,
+  MoreActions,
   Panel,
+  Progress,
   Subtitle,
   Tag,
   confirmDelete,
@@ -75,7 +80,8 @@ function AddPanel({
   children: (close: () => void) => ReactNode;
 }) {
   const [open, setOpen] = useState(false);
-  if (!open) return <Button label={label} kind="primary" onPress={() => setOpen(true)} />;
+  if (!open)
+    return <Button label={label} kind="primary" icon="plus" onPress={() => setOpen(true)} />;
   return <Panel title={label}>{children(() => setOpen(false))}</Panel>;
 }
 
@@ -92,6 +98,43 @@ const PRIORITIES = {
   info: ['ok', 'À prévoir'],
 } as const;
 
+function FirstSteps({ state, profileId }: Pick<ScreenProps, 'state' | 'profileId'>) {
+  const { s, colors } = useStyles();
+  const steps = firstSteps(state, profileId);
+  const done = steps.filter((x) => x.done).length;
+  // Un proche en lecture seule n'a rien à préparer.
+  const allowed = steps.every((x) => !x.feature || client.canWrite(profileId, x.feature));
+  if (done === steps.length || !allowed) return null;
+  return (
+    <Panel title="Premiers pas">
+      <Progress done={done} total={steps.length}>
+        {done} {done > 1 ? 'étapes faites' : 'étape faite'} sur {steps.length}
+      </Progress>
+      <View>
+        {steps.map((x) =>
+          x.done || !x.feature ? (
+            <View key={x.label} style={s.check} accessible accessibilityLabel={`${x.label}, fait`}>
+              <Icon name="done" color={colors.ink} />
+              <Text style={[s.soft, s.flex]}>{x.label}</Text>
+            </View>
+          ) : (
+            <LinkPressable
+              key={x.label}
+              href={getFeature(x.feature).path as Href}
+              style={({ pressed }) => [s.check, pressed && s.pressed]}
+            >
+              <Icon name="todo" color={colors.ink} />
+              <Text style={[s.label, s.underline, s.flex, { color: colors.accent }]}>
+                {x.label}
+              </Text>
+            </LinkPressable>
+          ),
+        )}
+      </View>
+    </Panel>
+  );
+}
+
 export function MyBrain({ state, profileId }: ScreenProps) {
   const { s } = useStyles();
   const now = new Date();
@@ -99,6 +142,7 @@ export function MyBrain({ state, profileId }: ScreenProps) {
   const next = agenda(state, profileId, now, { days: 7, limit: 8 }).filter((a) => !a.overdue);
   return (
     <>
+      <FirstSteps state={state} profileId={profileId} />
       <Subtitle>À faire maintenant</Subtitle>
       {actions.length === 0 ? (
         <Empty title="Rien à faire.">Stocks, sacs, documents et rappels sont en ordre.</Empty>
@@ -111,7 +155,7 @@ export function MyBrain({ state, profileId }: ScreenProps) {
                 key={a.id}
                 href={getFeature(a.feature).path as Href}
 
-                style={({ pressed }) => [s.row, s.rowHead, pressed && s.pressed]}
+                style={({ pressed }) => [s.row, s.rowHead, pressed && s.rowPressed]}
               >
                 <Text style={[s.rowName, s.flex]}>{a.title}</Text>
                 <Tag kind={kind}>{label}</Tag>
@@ -227,32 +271,6 @@ function Stocks({ state, profileId, writable }: ScreenProps) {
   );
 }
 
-function Step({
-  sign,
-  label,
-  disabled,
-  onPress,
-}: {
-  sign: string;
-  label: string;
-  disabled?: boolean;
-  onPress: () => void;
-}) {
-  const { s } = useStyles();
-  return (
-    <Pressable
-      accessibilityRole="button"
-      accessibilityLabel={label}
-      accessibilityState={{ disabled: !!disabled }}
-      disabled={disabled}
-      onPress={onPress}
-      style={({ pressed }) => [s.step, pressed && s.pressed, disabled && s.disabled]}
-    >
-      <Text style={s.stepText}>{sign}</Text>
-    </Pressable>
-  );
-}
-
 function SupplyRow({ supply, writable }: { supply: Supply; writable: boolean }) {
   const { s } = useStyles();
   const [editing, setEditing] = useState(false);
@@ -284,8 +302,9 @@ function SupplyRow({ supply, writable }: { supply: Supply; writable: boolean }) 
           )}
         </View>
         {writable && (
-          <Step
-            sign="−"
+          <IconButton
+            icon="minus"
+            outlined
             label={`Utiliser une unité : ${supply.name}`}
             disabled={supply.quantity === 0}
             onPress={() => move(-1)}
@@ -299,7 +318,12 @@ function SupplyRow({ supply, writable }: { supply: Supply; writable: boolean }) 
           {supply.quantity}
         </Text>
         {writable && (
-          <Step sign="+" label={`Ajouter une unité : ${supply.name}`} onPress={() => move(1)} />
+          <IconButton
+            icon="plus"
+            outlined
+            label={`Ajouter une unité : ${supply.name}`}
+            onPress={() => move(1)}
+          />
         )}
       </View>
       {writable && !editing && (
@@ -430,6 +454,7 @@ function BagRow({ bag, supplies, writable }: { bag: Bag; supplies: Supply[]; wri
             <Button
               label="Retirer"
               hint={item.label}
+              kind="link"
               onPress={() => void save(bag.items.filter((x) => x.id !== item.id))}
             />
           )}
@@ -498,7 +523,7 @@ function BagRow({ bag, supplies, writable }: { bag: Bag; supplies: Supply[]; wri
 // --- Vérification des sacs ---
 
 function ReadyCheck({ state, profileId, writable }: ScreenProps) {
-  const { s } = useStyles();
+  const { s, colors } = useStyles();
   const bags = listOf(state.tables, 'bag', profileId).filter((b) => b.items.length > 0);
   const canRefill = writable && client.canWrite(profileId, 'stocks');
   if (bags.length === 0) {
@@ -517,11 +542,14 @@ function ReadyCheck({ state, profileId, writable }: ScreenProps) {
     const hasLinked = bag.items.some((i) => i.supplyItemId && i.packedQuantity > 0);
     return (
       <Panel key={bag.id} title={bag.name}>
-        <Text style={s.soft} accessibilityLiveRegion="polite">
+        <Progress
+          done={bag.items.filter((i) => i.packedQuantity >= i.requiredQuantity).length}
+          total={bag.items.length}
+        >
           {bag.readiness.ready
-            ? 'Tout est dans le sac.'
+            ? 'Tout est dans le sac. Vous pouvez partir.'
             : `Il manque : ${bag.readiness.missing.map((m) => `${m.label} (${m.missing})`).join(', ')}.`}
-        </Text>
+        </Progress>
         <View>
           {bag.items.map((item) => {
             const checked = item.packedQuantity >= item.requiredQuantity;
@@ -542,7 +570,7 @@ function ReadyCheck({ state, profileId, writable }: ScreenProps) {
                 style={({ pressed }) => [s.check, pressed && s.pressed]}
               >
                 <View style={[s.box, checked && s.boxOn]}>
-                  {checked && <Text style={s.boxMark}>✓</Text>}
+                  {checked && <Icon name="check" color={colors.onAccent} />}
                 </View>
                 <Text style={[s.text, s.flex]}>
                   {item.label}, {item.packedQuantity} sur {item.requiredQuantity}
@@ -579,20 +607,24 @@ function ReadyCheck({ state, profileId, writable }: ScreenProps) {
                 }}
               />
             )}
-            <Button
-              label="Vider : tout a servi"
-              hint={bag.name}
-              onPress={() => void client.mutate({ type: 'bag.reset', ...at, returnToStock: false })}
-            />
-            {canRefill && hasLinked && (
+            <MoreActions>
               <Button
-                label="Vider : remettre au stock"
+                label="Vider : tout a servi"
                 hint={bag.name}
                 onPress={() =>
-                  void client.mutate({ type: 'bag.reset', ...at, returnToStock: true })
+                  void client.mutate({ type: 'bag.reset', ...at, returnToStock: false })
                 }
               />
-            )}
+              {canRefill && hasLinked && (
+                <Button
+                  label="Vider : remettre au stock"
+                  hint={bag.name}
+                  onPress={() =>
+                    void client.mutate({ type: 'bag.reset', ...at, returnToStock: true })
+                  }
+                />
+              )}
+            </MoreActions>
           </View>
         )}
       </Panel>
@@ -959,6 +991,7 @@ function Vault({ state, profileId, writable }: ScreenProps) {
           <ActionButton
             label="Photographier un document"
             kind="primary"
+            icon="camera"
             onAction={async () => setFile(await takePhoto())}
           />
           <ActionButton
@@ -1158,16 +1191,14 @@ function Emergency({ state, profileId, writable }: ScreenProps) {
   return (
     <>
       <View style={s.night}>
-        <Text style={s.nightName}>
-          {card.displayName}
-          <Text style={s.dotNight}>.</Text>
-        </Text>
+        <Text style={s.nightName}>{card.displayName}.</Text>
         <Text style={s.nightText}>{card.condition}</Text>
         {card.instructions && <Text style={s.nightText}>{card.instructions}</Text>}
         {card.contacts.map((c) => (
           <Button
             key={`${c.name}${c.phone}`}
-            kind="urgent"
+            kind="inverse"
+            icon="phone"
             label={`Appeler ${c.name}${c.relationship ? ` (${c.relationship})` : ''}\n${c.phone}`}
             onPress={() => void Linking.openURL(`tel:${c.phone.replace(/[^\d+]/g, '')}`)}
           />

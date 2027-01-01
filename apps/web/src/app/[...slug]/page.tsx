@@ -1,4 +1,5 @@
 import type { Metadata } from 'next';
+import { FeatureIcon } from '@/components/icons';
 import { ModuleScreen } from '@/components/app/screens';
 import { hasScreen } from '@/lib/routes';
 import Link from 'next/link';
@@ -59,12 +60,9 @@ export default async function FeaturePage({ params }: Props) {
                 <li aria-current="page">{feature.name}</li>
               </ol>
             </nav>
-            <h1 className="display display--page">
-              {feature.name}
-              <span className="dot">.</span>
-            </h1>
+            <h1 className="display display--page">{feature.name}.</h1>
             <p className="lead">{feature.summary}</p>
-            <p className={`plan-tag${plus ? ' plan-tag--plus' : ''}`}>
+            <p className="plan-tag">
               {plus ? `Inclus dans ${PLAN_LABELS.plus}` : "Inclus dans l'offre gratuite"}
             </p>
           </div>
@@ -74,7 +72,7 @@ export default async function FeaturePage({ params }: Props) {
           <section className="panel panel--split" aria-labelledby="titre-fonctions">
             <div>
               <h2 id="titre-fonctions" className="panel__title">
-                Ce que fait ce module<span className="dot">.</span>
+                Ce que fait ce module.
               </h2>
               <ul className="tick-list">
                 {feature.details.map((d) => (
@@ -103,8 +101,8 @@ export default async function FeaturePage({ params }: Props) {
                 <>
                   <p className="status__label">Écran en construction</p>
                   <p>
-                    Le fonctionnement de ce module est prêt côté serveur. Son écran sera affiché sur
-                    cette page dès qu&apos;il sera terminé.
+                    Ce module n&apos;est pas encore utilisable. Son écran s&apos;ouvrira sur cette
+                    page dès qu&apos;il sera terminé.
                   </p>
                 </>
               )}
@@ -121,7 +119,7 @@ export default async function FeaturePage({ params }: Props) {
           {feature.related.length > 0 && (
             <section className="panel" aria-labelledby="titre-relies">
               <h2 id="titre-relies" className="panel__title">
-                Relié à<span className="dot">.</span>
+                Relié à.
               </h2>
               <p className="muted">Ces modules échangent des données avec {feature.name}.</p>
               <ul className="chips chips--links">
@@ -130,6 +128,7 @@ export default async function FeaturePage({ params }: Props) {
                   return (
                     <li key={id}>
                       <Link href={r.path} className="chip">
+                        <FeatureIcon id={id} />
                         {r.name}
                       </Link>
                     </li>

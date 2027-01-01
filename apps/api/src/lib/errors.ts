@@ -17,7 +17,7 @@ export const unauthorized = (message = 'Authentification requise.') =>
   new AppError(401, 'UNAUTHORIZED', message);
 export const forbidden = (code: string, message: string) => new AppError(403, code, message);
 /** Utilisé aussi pour un accès refusé : on ne révèle pas l'existence d'une ressource d'autrui. */
-export const notFound = (message = 'Ressource introuvable.') =>
+export const notFound = (message = "Cet élément n'existe plus, ou n'est plus partagé avec vous.") =>
   new AppError(404, 'NOT_FOUND', message);
 export const conflict = (code: string, message: string) => new AppError(409, code, message);
 

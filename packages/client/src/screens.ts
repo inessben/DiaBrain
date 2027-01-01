@@ -1,6 +1,7 @@
 import type { FeatureId } from '@diabrain/core';
 import type { State } from './engine.js';
 import { formatMoment } from './labels.js';
+import { listOf } from './selectors.js';
 
 /** Modules qui ont leur écran : les autres n'ont encore que leur page de présentation. */
 export const SCREEN_IDS = [
@@ -35,3 +36,30 @@ export function syncMessage(state: State): string {
   if (syncing && !syncedAt) return 'Première synchronisation';
   return syncedAt ? `À jour, ${formatMoment(syncedAt)}` : '';
 }
+
+export interface FirstStep {
+  label: string;
+  done: boolean;
+  /** Écran où faire l'étape ; absent quand elle est faite d'office. */
+  feature?: FeatureId;
+}
+
+/** Quatre premiers pas, le premier déjà fait : on voit ce qui reste jusqu'au bout. */
+export const firstSteps = (state: State, profileId: string): FirstStep[] => [
+  { label: 'Créer votre profil', done: true },
+  {
+    label: "Remplir la carte d'urgence",
+    done: Boolean(state.tables['emergency-card'][profileId]),
+    feature: 'emergency-card',
+  },
+  {
+    label: 'Ajouter un consommable au stock',
+    done: listOf(state.tables, 'supply', profileId).length > 0,
+    feature: 'stocks',
+  },
+  {
+    label: 'Préparer un sac',
+    done: listOf(state.tables, 'bag', profileId).length > 0,
+    feature: 'smart-bags',
+  },
+];

@@ -40,7 +40,9 @@ async function cachePage(path: string): Promise<void> {
 }
 
 self.addEventListener('install', (event) => {
-  event.waitUntil(Promise.all(APP_ROUTES.map(cachePage)));
+  // Sans attendre la fermeture des onglets : sinon l'ancienne version resterait en place et
+  // ressortirait ses pages périmées dès que le réseau est lent.
+  event.waitUntil(Promise.all(APP_ROUTES.map(cachePage)).then(() => self.skipWaiting()));
 });
 
 self.addEventListener('activate', (event) => {

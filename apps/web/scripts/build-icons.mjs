@@ -14,7 +14,7 @@ const full = svg.replace('rx="112"', 'rx="0"');
 const inner = full.replace(/<rect[^>]*\/>/, '').replace(/<\/?svg[^>]*>/g, '');
 const safe = (background) =>
   `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512">${background}<g transform="translate(87 87) scale(.66)">${inner}</g></svg>`;
-const blue = '<rect width="512" height="512" fill="#1f48c7"/>';
+const blue = '<rect width="512" height="512" fill="#1a4ff0"/>';
 
 const png = (source, size, dir, name) =>
   sharp(Buffer.from(source), { density: 300 })
@@ -31,5 +31,5 @@ await Promise.all([
   png(full, 1024, mobile, 'icon.png'),
   png(safe(''), 1024, mobile, 'adaptive-icon.png'),
   // Android n'utilise que la transparence de l'icône de notification : silhouette blanche.
-  png(safe('').replaceAll('#f2a33a', '#ffffff'), 96, mobile, 'notification-icon.png'),
+  png(safe(''), 96, mobile, 'notification-icon.png'),
 ]);

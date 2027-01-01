@@ -11,8 +11,8 @@ export default function manifest(): MetadataRoute.Manifest {
     start_url: '/mon-espace',
     scope: '/',
     display: 'standalone',
-    background_color: '#f4f7fb',
-    theme_color: '#1f48c7',
+    background_color: '#f6f9fd',
+    theme_color: '#1a4ff0',
     // Icône provisoire en attendant le logo définitif (DESIGN.md, « Logo »).
     icons: [
       { src: '/icon.svg', sizes: 'any', type: 'image/svg+xml', purpose: 'any' },

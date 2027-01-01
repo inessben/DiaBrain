@@ -1,4 +1,5 @@
 import { createMemoryLock, type Platform } from '@diabrain/client';
+import Constants from 'expo-constants';
 import * as Crypto from 'expo-crypto';
 import * as SecureStore from 'expo-secure-store';
 import * as SQLite from 'expo-sqlite';
@@ -7,7 +8,13 @@ import * as SQLite from 'expo-sqlite';
  * iOS et Android : copie des données dans SQLite (bac à sable de l'application), session dans
  * le trousseau iOS ou le Keystore Android.
  */
-export const API_URL = process.env.EXPO_PUBLIC_API_URL ?? 'http://localhost:4000';
+export const API_URL = process.env.EXPO_PUBLIC_API_URL ?? `http://${devHost()}:4000`;
+
+/** En développement, l'API tourne sur l'ordinateur qui sert le code : sur un téléphone, localhost serait le téléphone. */
+function devHost(): string {
+  const host = __DEV__ ? Constants.expoConfig?.hostUri?.split(':')[0] : undefined;
+  return host || 'localhost';
+}
 
 const SESSION = 'diabrain.session';
 let opening: Promise<SQLite.SQLiteDatabase> | undefined;

@@ -17,6 +17,7 @@ import {
   SUPPLY_LABELS,
   actionsFor,
   agenda,
+  firstSteps,
   formatDay,
   formatMoment,
   listOf,
@@ -30,6 +31,8 @@ import {
 } from '@diabrain/client';
 import Link from 'next/link';
 import { useState } from 'react';
+import { Icon } from '@/components/icons';
+import { Progress } from '@/components/progress';
 import { client, fromIsoDay, toIsoDay, toLocalInput } from '@/lib/diabrain';
 import type { ScreenId } from '@/lib/routes';
 import { CONTACT_SLOTS, readCard } from './forms';
@@ -68,6 +71,7 @@ function AddPanel({
   if (!open) {
     return (
       <button type="button" className="button button--primary" onClick={() => setOpen(true)}>
+        <Icon name="plus" />
         {label}
       </button>
     );
@@ -83,53 +87,92 @@ function AddPanel({
 
 const PRIORITY_LABELS = { urgent: 'Urgent', soon: 'Bientôt', info: 'À prévoir' } as const;
 
+function FirstSteps({ state, profileId }: Pick<ScreenProps, 'state' | 'profileId'>) {
+  const steps = firstSteps(state, profileId);
+  const open = steps.filter((s) => !s.done);
+  // Un proche en lecture seule n'a rien à préparer.
+  const allowed = steps.every((s) => !s.feature || client.canWrite(profileId, s.feature));
+  if (open.length === 0 || !allowed) return null;
+  const done = steps.length - open.length;
+  return (
+    <section className="panel" aria-labelledby="titre-premiers-pas">
+      <h2 id="titre-premiers-pas" className="panel__title">
+        Premiers pas
+      </h2>
+      <Progress done={done} total={steps.length} label="Premiers pas">
+        {done} {done > 1 ? 'étapes faites' : 'étape faite'} sur {steps.length}
+      </Progress>
+      <ul className="steps">
+        {steps.map((s) => (
+          <li key={s.label} className="step">
+            <Icon name={s.done ? 'done' : 'todo'} />
+            {s.done || !s.feature ? (
+              <span className="muted">
+                {s.label}
+                <span className="visually-hidden">, fait</span>
+              </span>
+            ) : (
+              <Link href={getFeature(s.feature).path} className="text-link">
+                {s.label}
+              </Link>
+            )}
+          </li>
+        ))}
+      </ul>
+    </section>
+  );
+}
+
 function MyBrain({ state, profileId }: ScreenProps) {
   const now = new Date();
   const actions = actionsFor(state, profileId, now);
   const next = agenda(state, profileId, now, { days: 7, limit: 8 }).filter((a) => !a.overdue);
   return (
-    <div className="columns">
-      <section aria-labelledby="titre-a-faire">
-        <h2 id="titre-a-faire" className="screen__subtitle">
-          À faire maintenant
-        </h2>
-        {actions.length === 0 ? (
-          <Empty title="Rien à faire.">Stocks, sacs, documents et rappels sont en ordre.</Empty>
-        ) : (
-          <ul className="rows">
-            {actions.map((a) => (
-              <li key={a.id}>
-                <Link href={getFeature(a.feature).path} className="row row--link">
+    <>
+      <FirstSteps state={state} profileId={profileId} />
+      <div className="columns">
+        <section aria-labelledby="titre-a-faire">
+          <h2 id="titre-a-faire" className="screen__subtitle">
+            À faire maintenant
+          </h2>
+          {actions.length === 0 ? (
+            <Empty title="Rien à faire.">Stocks, sacs, documents et rappels sont en ordre.</Empty>
+          ) : (
+            <ul className="rows">
+              {actions.map((a) => (
+                <li key={a.id}>
+                  <Link href={getFeature(a.feature).path} className="row row--link">
+                    <span className="row__name">{a.title}</span>
+                    <span className={`tag tag--${a.priority}`}>{PRIORITY_LABELS[a.priority]}</span>
+                  </Link>
+                </li>
+              ))}
+            </ul>
+          )}
+        </section>
+        <section aria-labelledby="titre-agenda">
+          <h2 id="titre-agenda" className="screen__subtitle">
+            Les 7 prochains jours
+          </h2>
+          {next.length === 0 ? (
+            <Empty title="Aucun rappel prévu.">
+              <Link href="/rappels" className="text-link">
+                Ajouter un rappel
+              </Link>
+            </Empty>
+          ) : (
+            <ul className="rows">
+              {next.map((a) => (
+                <li key={`${a.reminderId}${a.at.toISOString()}`} className="row">
                   <span className="row__name">{a.title}</span>
-                  <span className={`tag tag--${a.priority}`}>{PRIORITY_LABELS[a.priority]}</span>
-                </Link>
-              </li>
-            ))}
-          </ul>
-        )}
-      </section>
-      <section aria-labelledby="titre-agenda">
-        <h2 id="titre-agenda" className="screen__subtitle">
-          Les 7 prochains jours
-        </h2>
-        {next.length === 0 ? (
-          <Empty title="Aucun rappel prévu.">
-            <Link href="/rappels" className="text-link">
-              Ajouter un rappel
-            </Link>
-          </Empty>
-        ) : (
-          <ul className="rows">
-            {next.map((a) => (
-              <li key={`${a.reminderId}${a.at.toISOString()}`} className="row">
-                <span className="row__name">{a.title}</span>
-                <span className="row__meta">{formatMoment(a.at)}</span>
-              </li>
-            ))}
-          </ul>
-        )}
-      </section>
-    </div>
+                  <span className="row__meta">{formatMoment(a.at)}</span>
+                </li>
+              ))}
+            </ul>
+          )}
+        </section>
+      </div>
+    </>
   );
 }
 
@@ -291,7 +334,7 @@ function SupplyRow({ supply: s, writable }: { supply: Supply; writable: boolean 
             onClick={() => move(-1)}
             aria-label={`Utiliser une unité : ${s.name}`}
           >
-            <span aria-hidden="true">−</span>
+            <Icon name="minus" />
           </button>
         )}
         <output className="stepper__value" aria-label={`Quantité de ${s.name}`}>
@@ -304,7 +347,7 @@ function SupplyRow({ supply: s, writable }: { supply: Supply; writable: boolean 
             onClick={() => move(1)}
             aria-label={`Ajouter une unité : ${s.name}`}
           >
-            <span aria-hidden="true">+</span>
+            <Icon name="plus" />
           </button>
         )}
       </div>
@@ -551,11 +594,15 @@ function ReadyCheck({ state, profileId, writable }: ScreenProps) {
             <h2 id={`sac-${bag.id}`} className="panel__title">
               {bag.name}
             </h2>
-            <p className="row__meta" role="status">
+            <Progress
+              done={bag.items.filter((i) => i.packedQuantity >= i.requiredQuantity).length}
+              total={bag.items.length}
+              label={`Contenu : ${bag.name}`}
+            >
               {bag.readiness.ready
-                ? 'Tout est dans le sac.'
+                ? 'Tout est dans le sac. Vous pouvez partir.'
                 : `Il manque : ${bag.readiness.missing.map((m) => `${m.label} (${m.missing})`).join(', ')}.`}
-            </p>
+            </Progress>
             <ul className="checklist">
               {bag.items.map((i) => (
                 <li key={i.id}>
@@ -604,26 +651,34 @@ function ReadyCheck({ state, profileId, writable }: ScreenProps) {
                     Compléter depuis le stock
                   </ActionButton>
                 )}
-                <button
-                  type="button"
-                  className="button button--quiet"
-                  onClick={() =>
-                    void client.mutate({ type: 'bag.reset', ...at, returnToStock: false })
-                  }
-                >
-                  Vider : tout a servi
-                </button>
-                {canRefill && hasLinked && (
-                  <button
-                    type="button"
-                    className="button button--quiet"
-                    onClick={() =>
-                      void client.mutate({ type: 'bag.reset', ...at, returnToStock: true })
-                    }
-                  >
-                    Vider : remettre au stock
-                  </button>
-                )}
+                <details className="more">
+                  <summary className="button button--quiet">
+                    Autres actions
+                    <Icon name="caret" />
+                  </summary>
+                  <div className="more__list">
+                    <button
+                      type="button"
+                      className="button button--quiet"
+                      onClick={() =>
+                        void client.mutate({ type: 'bag.reset', ...at, returnToStock: false })
+                      }
+                    >
+                      Vider : tout a servi
+                    </button>
+                    {canRefill && hasLinked && (
+                      <button
+                        type="button"
+                        className="button button--quiet"
+                        onClick={() =>
+                          void client.mutate({ type: 'bag.reset', ...at, returnToStock: true })
+                        }
+                      >
+                        Vider : remettre au stock
+                      </button>
+                    )}
+                  </div>
+                </details>
               </div>
             )}
           </section>
@@ -1110,22 +1165,20 @@ function Emergency({ state, profileId, writable }: ScreenProps) {
 function EmergencyView({ card }: { card: EmergencyCard }) {
   return (
     <article className="urgent-card" aria-label={`Carte d'urgence de ${card.displayName}`}>
-      <p className="urgent-card__name">
-        {card.displayName}
-        <span className="dot">.</span>
-      </p>
+      <p className="urgent-card__name">{card.displayName}.</p>
       <p className="urgent-card__condition">{card.condition}</p>
       {card.instructions && <p className="urgent-card__text">{card.instructions}</p>}
       {card.contacts.length > 0 && (
         <ul className="urgent-card__contacts">
           {card.contacts.map((c) => (
             <li key={`${c.name}${c.phone}`}>
-              <a href={`tel:${c.phone.replace(/[^\d+]/g, '')}`} className="button button--urgent">
+              <a href={`tel:${c.phone.replace(/[^\d+]/g, '')}`} className="button button--inverse">
+                <Icon name="phone" />
                 <span>
                   Appeler {c.name}
-                  {c.relationship && ` (${c.relationship})`}
-                </span>{' '}
-                <span className="phone">{c.phone}</span>
+                  {c.relationship && ` (${c.relationship})`}{' '}
+                  <span className="phone">{c.phone}</span>
+                </span>
               </a>
             </li>
           ))}

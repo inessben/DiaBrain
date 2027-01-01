@@ -22,3 +22,6 @@ apps/web/public/sw.js
 .DS_Store
 *.log
 coverage/
+
+# Original de la photo d'accueil : le site sert les versions allégées de apps/web/public.
+/hero.jpg

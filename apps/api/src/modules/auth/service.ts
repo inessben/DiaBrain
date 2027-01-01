@@ -31,7 +31,8 @@ const DAY_MS = 24 * 60 * 60 * 1000;
 const HOUR_MS = 60 * 60 * 1000;
 const MINUTE_MS = 60 * 1000;
 
-const INVALID_LINK = () => badRequest('INVALID_TOKEN', 'Lien invalide ou expiré.');
+const INVALID_LINK = () =>
+  badRequest('INVALID_TOKEN', 'Ce lien a expiré ou a déjà servi. Demandez-en un nouveau.');
 
 /**
  * Authentification : comptes, sessions par appareil, vérification d'adresse, mot de passe.
@@ -92,7 +93,10 @@ export class AuthService {
     const user = await this.db.user.findUnique({ where: { email: input.email } });
     // Vérification systématique : même durée que l'e-mail existe ou non.
     const ok = await verifyPassword(input.password, user?.passwordHash ?? (await getDummyHash()));
-    if (!user || !ok) throw unauthorized('Identifiants invalides.');
+    if (!user || !ok)
+      throw unauthorized(
+        'Adresse e-mail ou mot de passe incorrect. Vérifiez les deux, puis réessayez.',
+      );
     await this.audit.record({ actorId: user.id, action: 'login', entity: 'Session' });
     return this.issue(user.id, randomToken(16), { ...client, deviceName: input.deviceName });
   }

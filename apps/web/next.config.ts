@@ -31,6 +31,7 @@ const csp = [
 const nextConfig: NextConfig = {
   reactStrictMode: true,
   poweredByHeader: false,
+  experimental: { optimizePackageImports: ['@phosphor-icons/react/dist/ssr'] },
   async headers() {
     return [
       {

@@ -90,7 +90,7 @@ export class VaultService {
     if (size === null) throw conflict('UPLOAD_MISSING', "Le fichier n'a pas été reçu.");
     if (size !== doc.sizeBytes) {
       await this.storage.delete([doc.storageKey]);
-      throw conflict('UPLOAD_MISMATCH', 'Le fichier reçu ne correspond pas à la déclaration.');
+      throw conflict('UPLOAD_MISMATCH', 'Le fichier est arrivé incomplet. Envoyez-le à nouveau.');
     }
     // Finalisation et événement dans la même transaction : pas de document envoyé sans
     // rappel ni Timeline, même en cas d'arrêt du processus entre les deux.

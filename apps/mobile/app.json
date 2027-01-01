@@ -20,7 +20,7 @@
       "allowBackup": false,
       "adaptiveIcon": {
         "foregroundImage": "./assets/adaptive-icon.png",
-        "backgroundColor": "#1f48c7"
+        "backgroundColor": "#1a4ff0"
       }
     },
     "plugins": [
@@ -29,7 +29,7 @@
       ["expo-secure-store", { "configureAndroidBackup": false, "faceIDPermission": false }],
       "expo-background-task",
       "@react-native-community/datetimepicker",
-      ["expo-notifications", { "icon": "./assets/notification-icon.png", "color": "#1f48c7" }],
+      ["expo-notifications", { "icon": "./assets/notification-icon.png", "color": "#1a4ff0" }],
       [
         "expo-image-picker",
         {

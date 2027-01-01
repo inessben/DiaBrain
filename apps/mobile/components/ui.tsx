@@ -14,10 +14,13 @@ import {
   type PressableProps,
   type TextInputProps,
 } from 'react-native';
+import type { FeatureId } from '@diabrain/core';
 import { errorText } from '../lib/diabrain';
-import { usePalette, type Palette } from '../theme';
+import { type as t, usePalette, type Palette } from '../theme';
+import { FeatureIcon, Icon, type IconName } from './icons';
 
-type Kind = 'primary' | 'quiet' | 'urgent';
+/** `urgent` ouvre la carte d'urgence, `inverse` se pose dessus, `danger` confirme un effacement. */
+type Kind = 'primary' | 'quiet' | 'urgent' | 'inverse' | 'danger' | 'link';
 
 export const useStyles = () => {
   const { colors, dark } = usePalette();
@@ -28,8 +31,7 @@ export function Title({ children, onNight }: { children: ReactNode; onNight?: bo
   const { s } = useStyles();
   return (
     <Text style={[s.title, onNight && s.onNight]} accessibilityRole="header">
-      {children}
-      <Text style={onNight ? s.dotNight : s.dot}>.</Text>
+      {children}.
     </Text>
   );
 }
@@ -43,18 +45,58 @@ export function Subtitle({ children }: { children: ReactNode }) {
   );
 }
 
+const inkOf = (c: Palette, kind: Kind) =>
+  ({
+    primary: c.onAccent,
+    quiet: c.ink,
+    urgent: c.paper,
+    inverse: '#0b1a38',
+    danger: c.onError,
+    link: c.accent,
+  })[kind];
+
+function ButtonBody({
+  label,
+  kind,
+  icon,
+  busy,
+}: {
+  label: string;
+  kind: Kind;
+  icon?: IconName;
+  busy?: boolean;
+}) {
+  const { s, colors } = useStyles();
+  const color = inkOf(colors, kind);
+  return (
+    <>
+      {busy ? <ActivityIndicator color={color} /> : icon && <Icon name={icon} color={color} />}
+      <Text style={[s.buttonText, kind === 'link' && s.underline, { color }]}>
+        {busy ? 'Un instant' : label}
+      </Text>
+    </>
+  );
+}
+
 export function Button({
   label,
   hint,
   kind = 'quiet',
+  icon,
   disabled,
+  busy,
+  expanded,
   onPress,
 }: {
   label: string;
   /** Ce que vise l'action, pour un lecteur d'écran quand le libellé seul est ambigu. */
   hint?: string;
   kind?: Kind;
+  icon?: IconName;
   disabled?: boolean;
+  /** Attente du réseau : le bouton le montre et ne se rappuie pas. */
+  busy?: boolean;
+  expanded?: boolean;
   onPress: () => void;
 }) {
   const { s } = useStyles();
@@ -62,12 +104,47 @@ export function Button({
     <Pressable
       accessibilityRole="button"
       accessibilityLabel={hint ? `${label}, ${hint}` : label}
-      accessibilityState={{ disabled: !!disabled }}
-      disabled={disabled}
+      accessibilityState={{ disabled: !!disabled || !!busy, busy: !!busy, expanded }}
+      disabled={disabled || busy}
       onPress={onPress}
       style={({ pressed }) => [s.button, s[kind], pressed && s.pressed, disabled && s.disabled]}
     >
-      <Text style={[s.buttonText, s[`${kind}Text`]]}>{label}</Text>
+      <ButtonBody label={label} kind={kind} icon={icon} busy={busy} />
+    </Pressable>
+  );
+}
+
+/** Bouton sans texte visible : `label` est lu par les lecteurs d'écran. */
+export function IconButton({
+  icon,
+  label,
+  outlined,
+  disabled,
+  onPress,
+}: {
+  icon: IconName;
+  label: string;
+  outlined?: boolean;
+  disabled?: boolean;
+  onPress: () => void;
+}) {
+  const { s, colors } = useStyles();
+  return (
+    <Pressable
+      accessibilityRole="button"
+      accessibilityLabel={label}
+      accessibilityState={{ disabled: !!disabled }}
+      disabled={disabled}
+      onPress={onPress}
+      style={({ pressed }) => [
+        s.iconButton,
+        outlined && s.quiet,
+        pressed && s.pressed,
+        pressed && s.rowPressed,
+        disabled && s.disabled,
+      ]}
+    >
+      <Icon name={icon} color={colors.ink} />
     </Pressable>
   );
 }
@@ -84,15 +161,46 @@ export function LinkButton({
   label,
   href,
   kind = 'quiet',
+  icon,
 }: {
   label: string;
   href: Href;
   kind?: Kind;
+  icon?: IconName;
 }) {
   const { s } = useStyles();
   return (
     <LinkPressable href={href} style={({ pressed }) => [s.button, s[kind], pressed && s.pressed]}>
-      <Text style={[s.buttonText, s[`${kind}Text`]]}>{label}</Text>
+      <ButtonBody label={label} kind={kind} icon={icon} />
+    </LinkPressable>
+  );
+}
+
+/** Ligne qui mène à un écran : toute la largeur se touche. */
+export function LinkRow({
+  label,
+  detail,
+  note,
+  feature,
+  href,
+}: {
+  label: string;
+  detail?: string;
+  /** Information courte à droite, par exemple l'offre. */
+  note?: string;
+  feature?: FeatureId;
+  href: Href;
+}) {
+  const { s, colors } = useStyles();
+  return (
+    <LinkPressable href={href} style={({ pressed }) => [s.linkRow, pressed && s.rowPressed]}>
+      {feature && <FeatureIcon id={feature} color={colors.ink} />}
+      <View style={s.flex}>
+        <Text style={s.rowName}>{label}</Text>
+        {detail && <Text style={s.soft}>{detail}</Text>}
+      </View>
+      {note && <Text style={s.soft}>{note}</Text>}
+      <Icon name="next" color={colors.accent} />
     </LinkPressable>
   );
 }
@@ -102,11 +210,13 @@ export function ActionButton({
   label,
   hint,
   kind,
+  icon,
   onAction,
 }: {
   label: string;
   hint?: string;
   kind?: Kind;
+  icon?: IconName;
   onAction: () => Promise<unknown>;
 }) {
   const [busy, setBusy] = useState(false);
@@ -114,10 +224,11 @@ export function ActionButton({
   return (
     <>
       <Button
-        label={busy ? 'Un instant' : label}
+        label={label}
         hint={hint}
         kind={kind}
-        disabled={busy}
+        icon={icon}
+        busy={busy}
         onPress={() => {
           setBusy(true);
           setError('');
@@ -139,15 +250,64 @@ export function confirmDelete(what: string, onConfirm: () => void) {
 }
 
 export function Notice({ children, error }: { children: ReactNode; error?: boolean }) {
-  const { s } = useStyles();
+  const { s, colors } = useStyles();
   return (
     <View
       style={[s.notice, error && s.noticeError]}
       accessibilityRole={error ? 'alert' : undefined}
       accessibilityLiveRegion="polite"
     >
-      <Text style={s.text}>{children}</Text>
+      {error && <Icon name="warning" color={colors.error} />}
+      <Text style={[s.text, s.flex]}>{children}</Text>
     </View>
+  );
+}
+
+/** Avancement vers un but, en encre : la barre ne se touche pas. */
+export function Progress({
+  done,
+  total,
+  children,
+}: {
+  done: number;
+  total: number;
+  children: ReactNode;
+}) {
+  const { s, colors } = useStyles();
+  const complete = done >= total;
+  return (
+    <View style={{ gap: 12 }}>
+      <View style={s.rowHead}>
+        {complete && <Icon name="done" color={colors.ink} />}
+        <Text style={[complete ? s.label : s.text, s.flex]} accessibilityLiveRegion="polite">
+          {children}
+        </Text>
+      </View>
+      <View
+        style={s.track}
+        accessible
+        accessibilityRole="progressbar"
+        accessibilityValue={{ min: 0, max: total, now: done, text: `${done} sur ${total}` }}
+      >
+        <View style={[s.trackFill, { width: `${(100 * done) / total}%` }]} />
+      </View>
+    </View>
+  );
+}
+
+/** Actions rares, repliées : l'action principale reste seule en vue. */
+export function MoreActions({ children }: { children: ReactNode }) {
+  const [open, setOpen] = useState(false);
+  return (
+    <>
+      <Button
+        label="Autres actions"
+        icon={open ? 'close' : 'open'}
+        expanded={open}
+        onPress={() => setOpen((v) => !v)}
+      />
+      {open && children}
+    </>
   );
 }
 
@@ -165,7 +325,7 @@ export function Empty({ title, children }: { title: string; children: string }) 
   const { s } = useStyles();
   return (
     <View style={s.empty}>
-      <Text style={s.emptyTitle}>{title}</Text>
+      <Text style={s.subtitle}>{title}</Text>
       <Text style={s.soft}>{children}</Text>
     </View>
   );
@@ -173,28 +333,21 @@ export function Empty({ title, children }: { title: string; children: string }) 
 
 export function Loading() {
   const { colors } = useStyles();
-  return <ActivityIndicator color={colors.blue} accessibilityLabel="Chargement" />;
+  return <ActivityIndicator color={colors.ink} accessibilityLabel="Chargement" />;
 }
 
+/** Une étiquette informe et ne se touche pas : neutre, pleine quand c'est urgent. */
 export function Tag({ kind, children }: { kind: 'urgent' | 'soon' | 'ok'; children: string }) {
-  const { colors } = useStyles();
-  const color = { urgent: colors.urgentText, soon: colors.plus, ok: colors.blue }[kind];
+  const { s, colors } = useStyles();
+  const [font, backgroundColor, color] = {
+    urgent: [t.strong, colors.ink, colors.paper] as const,
+    soon: [t.strong, colors.tintStrong, colors.ink] as const,
+    ok: [t.text, colors.tint, colors.inkSoft] as const,
+  }[kind];
   return (
-    <Text
-      style={{
-        alignSelf: 'flex-start',
-        paddingVertical: 3,
-        paddingHorizontal: 10,
-        borderWidth: 2,
-        borderColor: color,
-        borderRadius: 8,
-        color,
-        fontWeight: '700',
-        fontSize: 14,
-      }}
-    >
-      {children}
-    </Text>
+    <View style={[s.tag, { backgroundColor }]}>
+      <Text style={[font, { color }]}>{children}</Text>
+    </View>
   );
 }
 
@@ -252,8 +405,8 @@ export function Toggle({
       <View pointerEvents="none" importantForAccessibility="no-hide-descendants">
         <Switch
           value={value}
-          thumbColor="#ffffff"
-          trackColor={{ true: colors.blue, false: colors.inkSoft }}
+          thumbColor={value ? colors.onAccent : '#ffffff'}
+          trackColor={{ true: colors.accent, false: colors.field }}
         />
       </View>
     </Pressable>
@@ -372,6 +525,7 @@ export function Form({
   );
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
+  const [visible, setVisible] = useState(false);
   const set = (name: string) => (value: string) => setValues((v) => ({ ...v, [name]: value }));
 
   async function send() {
@@ -420,151 +574,183 @@ export function Form({
                 onChange={set(f.name)}
               />
             ) : (
-              <TextInput
-                accessibilityLabel={f.label}
-                accessibilityHint={f.hint}
-                value={value}
-                onChangeText={
-                  f.type === 'number' ? (v) => set(f.name)(v.replace(/\D/g, '')) : set(f.name)
-                }
-                keyboardType={f.type === 'number' ? 'number-pad' : undefined}
-                selectionColor={colors.blue}
-                maxLength={200}
-                {...f.input}
-                style={[s.input, f.input?.multiline && s.multiline]}
-              />
+              <View>
+                <TextInput
+                  accessibilityLabel={f.label}
+                  accessibilityHint={f.hint}
+                  value={value}
+                  onChangeText={
+                    f.type === 'number' ? (v) => set(f.name)(v.replace(/\D/g, '')) : set(f.name)
+                  }
+                  keyboardType={f.type === 'number' ? 'number-pad' : undefined}
+                  selectionColor={colors.accent}
+                  maxLength={200}
+                  {...f.input}
+                  secureTextEntry={f.input?.secureTextEntry && !visible}
+                  style={[
+                    s.input,
+                    f.input?.multiline && s.multiline,
+                    f.input?.secureTextEntry && s.inputWithButton,
+                  ]}
+                />
+                {f.input?.secureTextEntry && (
+                  <View style={s.inputButton}>
+                    <IconButton
+                      icon={visible ? 'hide' : 'show'}
+                      label={visible ? 'Masquer le mot de passe' : 'Afficher le mot de passe'}
+                      onPress={() => setVisible((v) => !v)}
+                    />
+                  </View>
+                )}
+              </View>
             )}
             {f.hint && <Text style={s.soft}>{f.hint}</Text>}
           </View>
         );
       })}
       {!!error && <Notice error>{error}</Notice>}
-      <View style={s.actions}>
-        <Button
-          label={busy ? 'Un instant' : submit}
-          kind={kind}
-          disabled={busy}
-          onPress={() => void send()}
-        />
+      <View style={{ gap: 12 }}>
+        <Button label={submit} kind={kind} busy={busy} onPress={() => void send()} />
         {onCancel && <Button label="Annuler" onPress={onCancel} />}
       </View>
     </View>
   );
 }
 
+/** Ce qui se presse est arrondi ; ce qui se lit ou se remplit garde des angles (DESIGN.md). */
+const PILL = 999;
+
 const make = (c: Palette) =>
   StyleSheet.create({
-    title: { fontSize: 34, lineHeight: 37, fontWeight: '800', letterSpacing: -1, color: c.ink },
-    dot: { color: c.accent },
-    dotNight: { color: c.nightAccent },
+    title: { ...t.title, color: c.ink },
     onNight: { color: c.onNight },
-    onNightSoft: { color: c.onNightSoft },
-    subtitle: {
-      fontSize: 22,
-      lineHeight: 27,
-      fontWeight: '800',
-      letterSpacing: -0.5,
-      color: c.ink,
-    },
-    text: { fontSize: 16, lineHeight: 23, color: c.ink },
-    soft: { fontSize: 15, lineHeight: 21, color: c.inkSoft },
+    onNightSoft: { ...t.text, color: c.onNightSoft },
+    subtitle: { ...t.subtitle, color: c.ink },
+    text: { ...t.text, color: c.ink },
+    soft: { ...t.text, color: c.inkSoft },
     flex: { flex: 1 },
     button: {
-      minHeight: 48,
-      paddingHorizontal: 20,
+      minHeight: 52,
+      paddingHorizontal: 22,
       paddingVertical: 10,
-      borderRadius: 999,
-      borderWidth: 2,
+      borderRadius: PILL,
+      borderWidth: 1,
+      borderColor: 'transparent',
+      flexDirection: 'row',
+      gap: 10,
+      alignItems: 'center',
+      justifyContent: 'center',
+    },
+    primary: { backgroundColor: c.accent },
+    quiet: { borderColor: c.field },
+    urgent: { backgroundColor: c.ink },
+    inverse: { backgroundColor: '#ffffff' },
+    danger: { backgroundColor: c.error },
+    link: { alignSelf: 'flex-start', minHeight: 48, paddingHorizontal: 0 },
+    // Sans animation : la réponse au toucher est visible dès le contact.
+    pressed: { opacity: 0.75, transform: [{ scale: 0.97 }] },
+    disabled: { opacity: 0.5 },
+    buttonText: { ...t.strong, flexShrink: 1, textAlign: 'center' },
+    underline: { textDecorationLine: 'underline' },
+    iconButton: {
+      width: 48,
+      height: 48,
+      borderRadius: PILL,
+      borderWidth: 1,
       borderColor: 'transparent',
       alignItems: 'center',
       justifyContent: 'center',
     },
-    primary: { backgroundColor: c.blue },
-    quiet: { borderColor: c.line },
-    urgent: { backgroundColor: c.urgent },
-    pressed: { opacity: 0.7 },
-    disabled: { opacity: 0.5 },
-    buttonText: { fontSize: 16, fontWeight: '800', textAlign: 'center' },
-    primaryText: { color: c.paper },
-    quietText: { color: c.ink },
-    urgentText: { color: c.onUrgent },
-    notice: { padding: 16, borderRadius: 8, backgroundColor: c.tintStrong },
-    noticeError: { backgroundColor: c.surface, borderWidth: 2, borderColor: c.urgentText },
-    panel: { padding: 20, borderRadius: 20, backgroundColor: c.tint, gap: 14 },
-    empty: { paddingVertical: 20, gap: 6 },
-    emptyTitle: { fontSize: 20, fontWeight: '800', color: c.ink },
-    chips: { flexDirection: 'row', flexWrap: 'wrap', gap: 8 },
-    chip: {
-      minHeight: 44,
-      justifyContent: 'center',
-      paddingHorizontal: 14,
-      borderRadius: 999,
-      borderWidth: 2,
-      borderColor: c.line,
+    notice: {
+      flexDirection: 'row',
+      gap: 12,
+      padding: 20,
+      borderRadius: 12,
+      borderWidth: 1,
+      borderColor: c.tint,
+      backgroundColor: c.tint,
     },
-    chipOn: { backgroundColor: c.blue, borderColor: c.blue },
-    chipText: { fontSize: 15, fontWeight: '700', color: c.ink },
-    chipTextOn: { color: c.paper },
-    toggle: { minHeight: 52, flexDirection: 'row', alignItems: 'center', gap: 14 },
-    form: { gap: 18 },
+    noticeError: { backgroundColor: c.surface, borderColor: c.error },
+    panel: {
+      padding: 24,
+      borderRadius: 24,
+      backgroundColor: c.surface,
+      gap: 20,
+      boxShadow: c.shadow,
+    },
+    empty: { paddingVertical: 24, gap: 8 },
+    tag: { alignSelf: 'flex-start', paddingVertical: 2, paddingHorizontal: 12, borderRadius: 12 },
+    track: { height: 8, borderRadius: 4, overflow: 'hidden', backgroundColor: c.tintStrong },
+    trackFill: { height: 8, borderRadius: 4, backgroundColor: c.ink },
+    chips: { flexDirection: 'row', flexWrap: 'wrap', gap: 10 },
+    chip: {
+      minHeight: 48,
+      justifyContent: 'center',
+      paddingHorizontal: 18,
+      borderRadius: PILL,
+      borderWidth: 1,
+      borderColor: c.field,
+    },
+    chipOn: { backgroundColor: c.accent, borderColor: c.accent },
+    chipText: { ...t.text, color: c.ink },
+    chipTextOn: { color: c.onAccent },
+    toggle: { minHeight: 52, flexDirection: 'row', alignItems: 'center', gap: 16 },
+    form: { gap: 24 },
     field: { gap: 8 },
-    label: { fontSize: 16, fontWeight: '700', color: c.ink },
+    label: { ...t.strong, color: c.ink },
     input: {
-      minHeight: 50,
-      paddingHorizontal: 14,
-      paddingVertical: 10,
-      borderWidth: 2,
-      borderColor: c.inkSoft,
-      borderRadius: 8,
+      ...t.text,
+      // Une hauteur de ligne décale le texte des champs sur iOS.
+      lineHeight: undefined,
+      minHeight: 52,
+      paddingHorizontal: 16,
+      paddingVertical: 12,
+      borderWidth: 1,
+      borderColor: c.field,
+      borderRadius: 12,
       backgroundColor: c.surface,
       color: c.ink,
-      fontSize: 17,
     },
-    multiline: { minHeight: 92, textAlignVertical: 'top' },
-    actions: { flexDirection: 'row', flexWrap: 'wrap', gap: 10, alignItems: 'center' },
-    rows: { borderTopWidth: 2, borderTopColor: c.ink },
-    row: { paddingVertical: 16, gap: 10, borderBottomWidth: 1, borderBottomColor: c.line },
+    inputWithButton: { paddingRight: 56 },
+    inputButton: { position: 'absolute', right: 2, top: 2 },
+    multiline: { minHeight: 104, textAlignVertical: 'top' },
+    actions: { flexDirection: 'row', flexWrap: 'wrap', gap: 12, alignItems: 'center' },
+    rows: {},
+    row: { paddingVertical: 24, gap: 16, borderBottomWidth: 1, borderBottomColor: c.line },
     rowHead: { flexDirection: 'row', alignItems: 'center', gap: 14 },
-    rowName: { fontSize: 18, lineHeight: 23, fontWeight: '800', letterSpacing: -0.2, color: c.ink },
+    rowPressed: { backgroundColor: c.tintStrong },
+    rowName: { ...t.strong, color: c.ink },
+    linkRow: {
+      flexDirection: 'row',
+      alignItems: 'center',
+      gap: 16,
+      minHeight: 64,
+      marginHorizontal: -12,
+      paddingHorizontal: 12,
+      paddingVertical: 16,
+      borderRadius: 12,
+    },
     quantity: {
+      ...t.subtitle,
       minWidth: 36,
       textAlign: 'center',
-      fontSize: 22,
-      fontWeight: '800',
       fontVariant: ['tabular-nums'],
       color: c.ink,
     },
-    step: {
-      width: 48,
-      height: 48,
-      borderRadius: 24,
-      borderWidth: 2,
-      borderColor: c.line,
-      alignItems: 'center',
-      justifyContent: 'center',
-    },
-    stepText: { fontSize: 24, lineHeight: 28, fontWeight: '700', color: c.ink },
-    check: { minHeight: 56, flexDirection: 'row', alignItems: 'center', gap: 14 },
+    check: { minHeight: 56, flexDirection: 'row', alignItems: 'center', gap: 16 },
     box: {
-      width: 28,
-      height: 28,
+      width: 26,
+      height: 26,
       borderRadius: 6,
-      borderWidth: 2,
-      borderColor: c.inkSoft,
+      borderWidth: 1,
+      borderColor: c.field,
       alignItems: 'center',
       justifyContent: 'center',
     },
-    boxOn: { backgroundColor: c.blue, borderColor: c.blue },
-    boxMark: { color: c.paper, fontWeight: '800', fontSize: 17, lineHeight: 21 },
-    night: { padding: 24, borderRadius: 20, backgroundColor: c.night, gap: 16 },
-    nightName: {
-      fontSize: 38,
-      lineHeight: 41,
-      fontWeight: '800',
-      letterSpacing: -1.2,
-      color: c.onNight,
-    },
-    nightText: { fontSize: 19, lineHeight: 27, fontWeight: '600', color: c.onNight },
+    boxOn: { backgroundColor: c.accent, borderColor: c.accent },
+    night: { padding: 28, borderRadius: 24, backgroundColor: c.night, gap: 24 },
+    nightName: { ...t.title, color: c.onNight },
+    nightText: { ...t.subtitle, color: c.onNight },
   });
 
 // Les styles ne dépendent que du thème : une feuille par thème, créée une fois.

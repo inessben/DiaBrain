@@ -4,6 +4,7 @@ import { CONSENTS, PLAN_LABELS, PLAN_SUMMARIES, getFeature, type FeatureId } fro
 import { plural, syncMessage, type State } from '@diabrain/client';
 import Link from 'next/link';
 import { useEffect, useState, type ReactNode } from 'react';
+import { Icon } from '@/components/icons';
 import { client, useDiaBrain } from '@/lib/diabrain';
 import { ActionButton, Field, Form, text } from './ui';
 
@@ -56,10 +57,7 @@ export function Screen({
   return (
     <div className="container screen">
       <header className="screen__head">
-        <h1 className="title">
-          {title}
-          <span className="dot">.</span>
-        </h1>
+        <h1 className="title">{title}.</h1>
         {scopes.length > 1 && (
           <ul className="chips" aria-label="Profil affiché">
             {scopes.map((s) => (
@@ -102,7 +100,7 @@ export function Screen({
         </p>
       ) : (
         <p role="status">
-          <span className="loader" aria-hidden="true" />
+          <Icon name="wait" className="icon--spin" />
           <span className="visually-hidden">Chargement de vos données</span>
         </p>
       )}
@@ -200,8 +198,7 @@ function AccessNotice({
   return (
     <section className="panel" aria-labelledby="titre-offre">
       <h2 id="titre-offre" className="panel__title">
-        {name} fait partie de {PLAN_LABELS.plus}
-        <span className="dot">.</span>
+        {name} fait partie de {PLAN_LABELS.plus}.
       </h2>
       <p className="muted">{PLAN_SUMMARIES.plus}</p>
       <TrialButton />
@@ -237,7 +234,7 @@ function FirstProfile() {
   return (
     <section className="panel" aria-labelledby="titre-profil">
       <h2 id="titre-profil" className="panel__title">
-        Créez votre profil<span className="dot">.</span>
+        Créez votre profil.
       </h2>
       <p className="muted">
         Stocks, sacs et rappels sont rangés par personne. Commencez par la vôtre.
@@ -269,7 +266,7 @@ function ConsentPanel() {
   return (
     <section className="panel" aria-labelledby="titre-accord">
       <h2 id="titre-accord" className="panel__title">
-        Votre accord est nécessaire<span className="dot">.</span>
+        Votre accord est nécessaire.
       </h2>
       <p>
         <strong>{label}.</strong> {description}

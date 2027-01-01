@@ -6,8 +6,8 @@ import { isInvalidTextError, isTransientDbError } from '../lib/db.js';
 import { AppError } from '../lib/errors.js';
 
 const CLIENT_ERRORS: Record<number, string> = {
-  413: 'Contenu trop volumineux.',
-  429: 'Trop de demandes en peu de temps. Réessayez dans une minute.',
+  413: 'C’est trop volumineux pour être envoyé. Réduisez la taille, puis réessayez.',
+  429: 'Trop d’essais en peu de temps. Attendez une minute, puis réessayez.',
 };
 
 /**
@@ -54,9 +54,12 @@ export const errorPlugin = fp(async (app: FastifyInstance) => {
     }
     if (err instanceof Prisma.PrismaClientKnownRequestError) {
       if (err.code === 'P2025') {
-        return reply
-          .status(404)
-          .send({ error: { code: 'NOT_FOUND', message: 'Ressource introuvable.' } });
+        return reply.status(404).send({
+          error: {
+            code: 'NOT_FOUND',
+            message: "Cet élément n'existe plus, ou n'est plus partagé avec vous.",
+          },
+        });
       }
       if (err.code === 'P2002') {
         return reply
@@ -69,12 +72,17 @@ export const errorPlugin = fp(async (app: FastifyInstance) => {
       // Erreurs Fastify (JSON mal formé, limite de débit, corps trop gros…).
       // Leur message est technique et en anglais, alors que les applications l'affichent.
       const code = 'code' in err && typeof err.code === 'string' ? err.code : 'BAD_REQUEST';
-      const message = CLIENT_ERRORS[status] ?? 'Requête invalide.';
+      const message = CLIENT_ERRORS[status] ?? "L'envoi n'a pas été compris. Réessayez.";
       req.log.info({ err }, 'requête refusée');
       return reply.status(status).send({ error: { code, message } });
     }
     req.log.error({ err }, 'erreur non gérée');
-    return reply.status(500).send({ error: { code: 'INTERNAL', message: 'Erreur interne.' } });
+    return reply.status(500).send({
+      error: {
+        code: 'INTERNAL',
+        message: 'Un problème est survenu de notre côté. Réessayez dans quelques minutes.',
+      },
+    });
   });
 
   app.setNotFoundHandler((_req, reply) =>

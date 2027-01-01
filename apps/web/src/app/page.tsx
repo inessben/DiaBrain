@@ -1,8 +1,38 @@
 import Link from 'next/link';
-import { getFeature, PLAN_LABELS, PLAN_SUMMARIES, planComparison } from '@diabrain/core';
+import {
+  FEATURES,
+  getFeature,
+  PLAN_LABELS,
+  PLAN_SUMMARIES,
+  planComparison,
+  type FeatureId,
+} from '@diabrain/core';
+import { CtaLink } from '@/components/cta-link';
+import { FeatureIcon, Icon } from '@/components/icons';
 import { JourneyPanels } from '@/components/journey-panels';
 import { ModuleIndex } from '@/components/module-index';
+import { RegisterCard } from '@/components/register-card';
+import { ScrollReveal } from '@/components/scroll-reveal';
 import { JOURNEYS } from '@/content/journeys';
+
+const PRINCIPLES = [
+  [
+    'Aucune décision médicale.',
+    'Pas de diagnostic, pas de calcul de dose, pas de choix de traitement.',
+  ],
+  [
+    'Aucune glycémie interprétée.',
+    'DiaBrain gère des objets, des quantités, des dates et des documents.',
+  ],
+  [
+    'Aucun partage par défaut.',
+    "Un proche ne voit que les modules que vous lui ouvrez, et vous pouvez retirer l'accès à tout moment.",
+  ],
+  [
+    'Aucune donnée gardée contre votre gré.',
+    'Vous pouvez exporter vos données ou demander leur effacement.',
+  ],
+] as const;
 
 function formatLimit(value: number | null, key: string) {
   if (value === null) return 'Sans limite';
@@ -10,98 +40,119 @@ function formatLimit(value: number | null, key: string) {
   return key === 'vaultStorageMb' ? `${value.toLocaleString('fr-FR')} Mo` : String(value);
 }
 
+/** Sur téléphone, la photo est cadrée en hauteur : elle déborde de l'écran. */
+const HERO_SIZES = '(max-width: 860px) 300vw, 100vw';
+
+const heroSources = (format: 'avif' | 'webp') =>
+  [800, 1600, 2560].map((w) => `/accueil-${w}.${format} ${w}w`).join(', ');
+
+/** Repère visuel au fil de la phrase ; le mot juste avant dit déjà ce que c'est. */
+function InlineIcon({ id }: { id: FeatureId }) {
+  return (
+    <span className="statement__icon">
+      <FeatureIcon id={id} />
+    </span>
+  );
+}
+
 export default function HomePage() {
   const { quotas } = planComparison();
   const emergency = getFeature('emergency-card');
 
   return (
-    <>
-      <section className="hero container">
-        <p className="kicker">
-          Pour les personnes vivant avec un diabète de type 1, et leurs proches
-        </p>
-        <h1 className="display">
-          Moins de choses à garder en tête<span className="dot">.</span>
-        </h1>
-        <div className="hero__aside">
-          <p className="lead">
-            DiaBrain s&apos;occupe de l&apos;organisation que le diabète de type 1 impose : le sac à
-            vérifier avant de sortir, le stock qui baisse, l&apos;ordonnance à renouveler, la carte
-            à montrer aux secours.
-          </p>
-          <div className="actions">
-            <Link href="/inscription" className="button button--primary">
-              Créer un compte
-            </Link>
-            <Link href="#modules" className="button button--quiet">
-              Voir les modules
-            </Link>
+    <div className="home">
+      <ScrollReveal />
+      <section className="hero" aria-labelledby="titre-accueil">
+        <div className="hero__inner container">
+          <h1 id="titre-accueil" className="display">
+            Moins de choses à garder en tête.
+          </h1>
+          <div className="hero__text">
+            <p>
+              Le sac à vérifier avant de sortir, le stock qui baisse, l&apos;ordonnance à renouveler
+              : DiaBrain s&apos;occupe de l&apos;organisation que le diabète de type 1 impose, pour
+              vous et vos proches.
+            </p>
+            <CtaLink href="/inscription">Créer un compte</CtaLink>
           </div>
         </div>
+        <picture>
+          <source type="image/avif" srcSet={heroSources('avif')} sizes={HERO_SIZES} />
+          <source type="image/webp" srcSet={heroSources('webp')} sizes={HERO_SIZES} />
+          <img
+            className="hero__photo"
+            src="/accueil-1600.webp"
+            alt="Une famille joue sur le tapis du salon : deux parents, un bébé et deux enfants."
+            width={1600}
+            height={939}
+            fetchPriority="high"
+          />
+        </picture>
       </section>
 
-      <section className="statement container" aria-label="Ce que DiaBrain règle">
-        <p>
-          Un sac vérifié<span className="dot">.</span> Un stock à jour
-          <span className="dot">.</span> Une ordonnance rangée<span className="dot">.</span> Une
-          carte prête pour les secours<span className="dot">.</span>
-        </p>
+      <section className="statement-block container" aria-labelledby="titre-modules">
+        <dl className="facts">
+          <div>
+            <dt>{FEATURES.length} modules</dt>
+            <dd>reliés entre eux</dd>
+          </div>
+          <div>
+            <dt>14 jours</dt>
+            <dd>d&apos;essai de {PLAN_LABELS.plus}</dd>
+          </div>
+          <div>
+            <dt>0 €</dt>
+            <dd>pour la carte d&apos;urgence</dd>
+          </div>
+        </dl>
+        <h2 id="titre-modules" className="title statement">
+          Une ordonnance <InlineIcon id="dia-vault" /> remplit le stock. Le stock{' '}
+          <InlineIcon id="stocks" /> complète les sacs. Les sacs <InlineIcon id="smart-bags" />{' '}
+          préparent le voyage.
+        </h2>
       </section>
 
-      <section id="modules" className="section container" aria-labelledby="titre-modules">
-        <header className="intro-row">
-          <h2 id="titre-modules" className="title">
-            Les modules<span className="dot">.</span>
-          </h2>
-          <p className="intro-row__text">
-            Ils partagent les mêmes données : ce que vous rangez à un endroit sert ailleurs. Une
-            ordonnance remplit le stock, le stock complète les sacs, les sacs préparent le voyage.
-          </p>
-        </header>
-        <ModuleIndex />
-      </section>
-
-      <section id="parcours" className="section section--tint" aria-labelledby="titre-parcours">
+      <section id="parcours" className="section" aria-labelledby="titre-parcours">
         <div className="container">
           <header className="intro-row">
             <h2 id="titre-parcours" className="title">
-              Comment ils s&apos;enchaînent<span className="dot">.</span>
+              Comment ils s&apos;enchaînent.
             </h2>
             <p className="intro-row__text">
-              Quatre situations du quotidien, et ce que DiaBrain fait à chaque étape. Ouvrez un
-              parcours pour voir les modules qu&apos;il traverse.
+              Quatre situations du quotidien, et ce que DiaBrain fait à chaque étape.
             </p>
           </header>
           <JourneyPanels journeys={JOURNEYS} />
         </div>
       </section>
 
-      <section className="section container" aria-labelledby="titre-urgence">
-        <div className="urgent-panel">
-          <div>
-            <p className="kicker kicker--on-dark">Gratuite, jamais limitée par l&apos;offre</p>
-            <h2 id="titre-urgence" className="title">
-              Si quelqu&apos;un doit agir à votre place<span className="dot">.</span>
-            </h2>
-          </div>
-          <div>
-            <ul className="tick-list">
-              {emergency.details.map((d) => (
-                <li key={d}>{d}</li>
-              ))}
-            </ul>
-            <Link href={emergency.path} className="button button--urgent button--large">
-              Ouvrir la carte d&apos;urgence
-            </Link>
-          </div>
+      <div id="modules" className="container">
+        <ModuleIndex />
+      </div>
+
+      <section className="urgent-block" aria-labelledby="titre-urgence">
+        <div className="urgent-block__center">
+          <h2 id="titre-urgence" className="title">
+            Si quelqu&apos;un doit agir à votre place.
+          </h2>
+          <p>La carte d&apos;urgence est gratuite, quelle que soit l&apos;offre.</p>
+          <Link href={emergency.path} className="button button--inverse">
+            <Icon name="emergency" />
+            Ouvrir la carte d&apos;urgence
+          </Link>
         </div>
+        <ul className="urgent-block__facts">
+          {emergency.details.map((d) => (
+            <li key={d}>{d}</li>
+          ))}
+        </ul>
       </section>
 
-      <section id="offres" className="section container" aria-labelledby="titre-offres">
-        <div className="split">
+      <section id="offres" className="section section--surface" aria-labelledby="titre-offres">
+        <div className="container split">
           <div>
             <h2 id="titre-offres" className="title">
-              Ce que couvre chaque offre<span className="dot">.</span>
+              Ce que couvre chaque offre.
             </h2>
             <p className="muted">
               Le paiement passe par l&apos;App Store, Google Play ou Stripe : DiaBrain ne voit
@@ -147,31 +198,48 @@ export default function HomePage() {
         </div>
       </section>
 
-      <section id="principes" className="section section--tint" aria-labelledby="titre-principes">
+      <section id="principes" className="section" aria-labelledby="titre-principes">
         <div className="container split">
-          <h2 id="titre-principes" className="title">
-            Ce que DiaBrain ne fait pas<span className="dot">.</span>
-          </h2>
-          <ol className="numbered-list">
-            <li>
-              <strong>Aucune décision médicale.</strong> Pas de diagnostic, pas de calcul de dose,
-              pas de choix de traitement. Votre équipe soignante reste votre référence.
-            </li>
-            <li>
-              <strong>Aucune glycémie interprétée.</strong> DiaBrain gère des objets, des quantités,
-              des dates et des documents.
-            </li>
-            <li>
-              <strong>Aucun partage par défaut.</strong> Un proche ne voit que les modules que vous
-              lui ouvrez, et vous pouvez retirer l&apos;accès à tout moment.
-            </li>
-            <li>
-              <strong>Aucune donnée gardée contre votre gré.</strong> Vous pouvez exporter vos
-              données ou demander leur effacement.
-            </li>
-          </ol>
+          <div className="split__side">
+            <h2 id="titre-principes" className="title">
+              Ce que DiaBrain ne fait pas.
+            </h2>
+            <p className="muted">
+              DiaBrain organise. Votre équipe soignante reste votre référence pour tout le reste.
+            </p>
+          </div>
+          <div className="questions">
+            {PRINCIPLES.map(([title, text]) => (
+              <details key={title} open>
+                <summary>
+                  {title}
+                  <Icon name="plus" />
+                </summary>
+                <p>{text}</p>
+              </details>
+            ))}
+          </div>
         </div>
       </section>
-    </>
+
+      <section className="section" aria-labelledby="titre-fin">
+        <div className="container split">
+          <div className="split__side">
+            <h2 id="titre-fin" className="title">
+              Commencez par un sac.
+            </h2>
+            <p className="muted">
+              Une liste, quelques cases à cocher, et vous partez l&apos;esprit plus libre.
+            </p>
+            <ol className="next-steps">
+              <li>Vous créez votre compte.</li>
+              <li>Vous ajoutez un profil : le vôtre, ou celui d&apos;un proche.</li>
+              <li>Vous préparez un premier sac.</li>
+            </ol>
+          </div>
+          <RegisterCard />
+        </div>
+      </section>
+    </div>
   );
 }

@@ -39,8 +39,12 @@ export function startClient(): () => void {
   };
 }
 
+/** Les erreurs du système (`TypeError`…) sont techniques et en anglais : jamais affichées. */
+const WRITTEN_FOR_PEOPLE = ['Error', 'ApiError', 'NetworkError', 'SessionExpiredError'];
 export const errorText = (err: unknown) =>
-  err instanceof Error && err.message ? err.message : "L'action n'a pas pu aboutir.";
+  err instanceof Error && WRITTEN_FOR_PEOPLE.includes(err.name) && err.message
+    ? err.message
+    : "Cela n'a pas fonctionné. Réessayez dans un instant.";
 
 /** Jour choisi sur le téléphone, stocké à minuit UTC comme sur le web. */
 export const toIsoDay = (day: Date) =>

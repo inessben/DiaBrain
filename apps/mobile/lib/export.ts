@@ -25,6 +25,6 @@ export async function shareExport(): Promise<void> {
   directory.create();
   const file = new File(directory, exportFileName(new Date()));
   file.create();
-  file.write(JSON.stringify(data, null, 2));
+  file.writeSync(JSON.stringify(data, null, 2));
   await Sharing.shareAsync(file.uri, { mimeType: 'application/json', UTI: 'public.json' });
 }

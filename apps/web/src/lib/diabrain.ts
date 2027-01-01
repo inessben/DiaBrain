@@ -57,8 +57,12 @@ export function startClient(): () => void {
   };
 }
 
+/** Les erreurs du navigateur (`TypeError`…) sont techniques et en anglais : jamais affichées. */
+const WRITTEN_FOR_PEOPLE = ['Error', 'ApiError', 'NetworkError', 'SessionExpiredError'];
 export const errorText = (err: unknown) =>
-  err instanceof Error && err.message ? err.message : "L'action n'a pas pu aboutir.";
+  err instanceof Error && WRITTEN_FOR_PEOPLE.includes(err.name) && err.message
+    ? err.message
+    : "Cela n'a pas fonctionné. Réessayez dans un instant.";
 
 export const toIsoDay = (value: string) => (value ? `${value}T00:00:00.000Z` : undefined);
 export const fromIsoDay = (iso: string | null | undefined) => iso?.slice(0, 10) ?? '';

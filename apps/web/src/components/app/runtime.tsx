@@ -3,6 +3,7 @@
 import Link from 'next/link';
 import { usePathname } from 'next/navigation';
 import { useEffect } from 'react';
+import { FeatureIcon } from '@/components/icons';
 import { startClient, useDiaBrain } from '@/lib/diabrain';
 import { keepInstallEvent } from './settings';
 
@@ -16,6 +17,13 @@ export function Runtime() {
   const waiting = pending.length > 0;
 
   useEffect(startClient, []);
+
+  // Safari n'applique l'état « appuyé » des boutons que si la page écoute le toucher.
+  useEffect(() => {
+    const listen = () => undefined;
+    document.addEventListener('touchstart', listen, { passive: true });
+    return () => document.removeEventListener('touchstart', listen);
+  }, []);
 
   useEffect(() => {
     window.addEventListener('beforeinstallprompt', keepInstallEvent);
@@ -42,12 +50,12 @@ export function Runtime() {
 }
 
 const TABS = [
-  { href: '/mon-espace', label: 'Accueil' },
-  { href: '/stocks', label: 'Stocks' },
-  { href: '/sacs', label: 'Sacs' },
-  { href: '/sacs/verification', label: 'Vérifier' },
-  { href: '/rappels', label: 'Rappels' },
-];
+  { href: '/mon-espace', label: 'Accueil', icon: 'my-brain' },
+  { href: '/stocks', label: 'Stocks', icon: 'stocks' },
+  { href: '/sacs', label: 'Sacs', icon: 'smart-bags' },
+  { href: '/sacs/verification', label: 'Vérifier', icon: 'ready-check' },
+  { href: '/rappels', label: 'Rappels', icon: 'reminders' },
+] as const;
 
 /** Barre du bas sur téléphone : les écrans du quotidien. La carte d'urgence reste dans l'en-tête. */
 export function TabBar() {
@@ -62,6 +70,7 @@ export function TabBar() {
           return (
             <li key={t.href}>
               <Link href={t.href} aria-current={active ? 'page' : undefined}>
+                <FeatureIcon id={t.icon} />
                 {t.label}
               </Link>
             </li>

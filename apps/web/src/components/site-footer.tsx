@@ -6,7 +6,10 @@ export function SiteFooter() {
   return (
     <footer className="site-footer">
       <div className="container site-footer__top">
-        <p className="site-footer__disclaimer">{MEDICAL_DISCLAIMER}</p>
+        <div>
+          <p className="site-footer__claim">Moins de choses à garder en tête.</p>
+          <p className="site-footer__disclaimer">{MEDICAL_DISCLAIMER}</p>
+        </div>
         <nav aria-label="Pied de page">
           <ul className="site-footer__links">
             <li>
@@ -27,15 +30,13 @@ export function SiteFooter() {
           </ul>
         </nav>
       </div>
-      <p className="site-footer__wordmark container" aria-hidden="true">
-        DiaBrain<span className="dot">.</span>
-      </p>
       <div className="container site-footer__bottom">
         <nav aria-label="Informations légales">
           <LegalLinks />
         </nav>
         <a href="#contenu">Revenir en haut</a>
       </div>
+      <p className="container site-footer__name">DiaBrain.</p>
     </footer>
   );
 }

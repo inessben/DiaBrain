@@ -36,10 +36,7 @@ export function LegalPage({ id }: { id: LegalId }) {
               <li aria-current="page">{doc.title}</li>
             </ol>
           </nav>
-          <h1 className="display display--page">
-            {doc.title}
-            <span className="dot">.</span>
-          </h1>
+          <h1 className="display display--page">{doc.title}.</h1>
           <p className="lead">{doc.summary}</p>
         </div>
       </section>

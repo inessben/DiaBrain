@@ -35,8 +35,8 @@
       "esbuild"
     ],
     "overrides": {
-      "react": "19.1.0",
-      "react-dom": "19.1.0",
+      "react": "19.3.0",
+      "react-dom": "19.3.0",
       "deepmerge-ts": "^8.0.0",
       "effect": "^3.22.6",
       "node-forge": "^1.6.0",

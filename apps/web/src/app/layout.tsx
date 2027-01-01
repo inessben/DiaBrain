@@ -1,5 +1,5 @@
 import type { Metadata, Viewport } from 'next';
-import { Atkinson_Hyperlegible_Next } from 'next/font/google';
+import { Open_Sans } from 'next/font/google';
 import type { ReactNode } from 'react';
 import './globals.css';
 import './app.css';
@@ -7,14 +7,10 @@ import { SiteFooter } from '@/components/site-footer';
 import { SiteHeader } from '@/components/site-header';
 import { Runtime, TabBar } from '@/components/app/runtime';
 
-// Police conçue pour les personnes malvoyantes : chiffres et lettres proches bien distincts.
-const sans = Atkinson_Hyperlegible_Next({
+const sans = Open_Sans({
   subsets: ['latin', 'latin-ext'],
   variable: '--font-sans',
   display: 'swap',
-  // Next n'a pas de métriques de repli pour cette police : on déclare le repli nous-mêmes.
-  adjustFontFallback: false,
-  fallback: ['system-ui', 'sans-serif'],
 });
 
 export const metadata: Metadata = {
@@ -29,8 +25,8 @@ export const viewport: Viewport = {
   // Plein écran sur iPhone : la barre du bas tient compte de la zone de geste.
   viewportFit: 'cover',
   themeColor: [
-    { media: '(prefers-color-scheme: light)', color: '#f4f7fb' },
-    { media: '(prefers-color-scheme: dark)', color: '#0a1422' },
+    { media: '(prefers-color-scheme: light)', color: '#f6f9fd' },
+    { media: '(prefers-color-scheme: dark)', color: '#0a111f' },
   ],
 };
 

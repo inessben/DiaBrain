@@ -5,13 +5,10 @@ import Link from 'next/link';
 export default function ErrorPage({ reset }: { error: Error; reset: () => void }) {
   return (
     <section className="state container" role="alert">
-      <p className="kicker kicker--alert">Erreur</p>
-      <h1 className="display display--page">
-        Cette page n&apos;a pas pu s&apos;afficher<span className="dot">.</span>
-      </h1>
+      <h1 className="display display--page">Cette page n&apos;a pas pu s&apos;afficher.</h1>
       <p className="lead">
-        Vos données ne sont pas concernées. Réessayez ; si le problème continue, revenez à
-        l&apos;accueil.
+        Le problème vient de DiaBrain, pas de vous, et vos données ne sont pas touchées. Réessayez :
+        le plus souvent, cela suffit.
       </p>
       <div className="actions">
         <button type="button" className="button button--primary" onClick={reset}>

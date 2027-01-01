@@ -14,6 +14,7 @@ import {
 } from '@diabrain/client';
 import Link from 'next/link';
 import { useCallback, useEffect, useRef, useState, type ReactNode } from 'react';
+import { Icon } from '@/components/icons';
 import { client, errorText, useDiaBrain } from '@/lib/diabrain';
 import { deviceSettings } from '@/lib/platform';
 import {
@@ -24,20 +25,18 @@ import {
   pushState,
   type PushState,
 } from '@/lib/push';
+import { ThemeToggle } from '@/components/theme-toggle';
 import { SyncStatus } from './shell';
-import { ActionButton, CheckField, DeleteButton, Empty, Form, Password } from './ui';
+import { ActionButton, CheckField, DeleteButton, Empty, ErrorNotice, Form, Password } from './ui';
 
 function SignedInPage({ title, children }: { title: string; children: ReactNode }) {
   const state = useDiaBrain();
   return (
     <div className="container screen">
-      <h1 className="title">
-        {title}
-        <span className="dot">.</span>
-      </h1>
+      <h1 className="title">{title}.</h1>
       {state.status === 'loading' ? (
         <p role="status">
-          <span className="loader" aria-hidden="true" />
+          <Icon name="wait" className="icon--spin" />
           <span className="visually-hidden">Chargement</span>
         </p>
       ) : state.status === 'ready' ? (
@@ -143,7 +142,7 @@ function DeletedNotice() {
   return (
     <div className="container screen">
       <h1 className="title" ref={heading} tabIndex={-1}>
-        Compte supprimé<span className="dot">.</span>
+        Compte supprimé.
       </h1>
       <p>
         Vos données sont effacées de DiaBrain et de cet appareil. Vos autres appareils effacent leur
@@ -164,6 +163,9 @@ export function SettingsPage() {
   return (
     <SignedInPage title="Réglages">
       <PushPanel />
+      <Panel id="titre-apparence" title="Apparence">
+        <ThemeToggle withLabel />
+      </Panel>
       <InstallPanel />
       <SessionsPanel />
       <AccountPanel />
@@ -272,11 +274,7 @@ function PushPanel() {
           ))}
         </fieldset>
       )}
-      {error && (
-        <p className="notice notice--error" role="alert">
-          {error}
-        </p>
-      )}
+      {error && <ErrorNotice>{error}</ErrorNotice>}
     </Panel>
   );
 }
@@ -359,9 +357,7 @@ function SessionsPanel() {
         lisible.
       </p>
       {error ? (
-        <p className="notice notice--error" role="alert">
-          {error}
-        </p>
+        <ErrorNotice>{error}</ErrorNotice>
       ) : !sessions ? (
         <p role="status">Lecture de la liste</p>
       ) : (
@@ -474,16 +470,14 @@ function ConsentsPanel() {
     <Panel id="titre-accords" title="Mes accords">
       {error ? (
         <>
-          <p className="notice notice--error" role="alert">
-            {error}
-          </p>
+          <ErrorNotice>{error}</ErrorNotice>
           <div className="actions">
             <ActionButton onAction={read}>Réessayer</ActionButton>
           </div>
         </>
       ) : !consents ? (
         <p role="status">
-          <span className="loader" aria-hidden="true" />
+          <Icon name="wait" className="icon--spin" />
           <span className="visually-hidden">Chargement de vos accords</span>
         </p>
       ) : (
@@ -585,7 +579,7 @@ function DeletePanel({ onDeleted }: { onDeleted: () => void }) {
       {asking ? (
         <Form
           submit="Supprimer définitivement"
-          kind="urgent"
+          kind="danger"
           onCancel={() => setAsking(false)}
           onSubmit={async (d) => {
             await client.deleteAccount(String(d.get('password')));

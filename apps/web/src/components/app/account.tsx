@@ -12,15 +12,12 @@ import { useRouter } from 'next/navigation';
 import { useEffect, useState, type ReactNode } from 'react';
 import { client, errorText, useDiaBrain } from '@/lib/diabrain';
 import { deviceName } from '@/lib/push';
-import { CheckField, Field, Form, Password, optional, text } from './ui';
+import { CheckField, ErrorNotice, Field, Form, Password, optional, text } from './ui';
 
 function AccountPage({ title, children }: { title: string; children: ReactNode }) {
   return (
     <div className="container screen form--narrow">
-      <h1 className="title">
-        {title}
-        <span className="dot">.</span>
-      </h1>
+      <h1 className="title">{title}.</h1>
       {children}
     </div>
   );
@@ -94,64 +91,69 @@ const LegalLink = ({ id, children }: { id: LegalId; children: string }) => (
   </a>
 );
 
-export function RegisterPage() {
-  useEnter();
+/** `onDone` : suite à donner quand la page ne redirige pas d'elle-même. */
+export function RegisterForm({ onDone }: { onDone?: () => void }) {
   const { label, description } = CONSENTS['health-data'];
   return (
-    <AccountPage title="Créer un compte">
-      <Form
-        submit="Créer mon compte"
-        onSubmit={(d) =>
-          client.register({
-            email: text(d, 'email'),
-            password: String(d.get('password')),
-            firstName: optional(d, 'firstName'),
-            acceptTerms: true,
-            oldEnough: true,
-            productNews: d.get('news') === 'on',
-            timezone: Intl.DateTimeFormat().resolvedOptions().timeZone,
-            locale: 'fr',
-            deviceName: deviceName(),
-          })
+    <Form
+      submit="Créer mon compte"
+      onSubmit={async (d) => {
+        await client.register({
+          email: text(d, 'email'),
+          password: String(d.get('password')),
+          firstName: optional(d, 'firstName'),
+          acceptTerms: true,
+          oldEnough: true,
+          productNews: d.get('news') === 'on',
+          timezone: Intl.DateTimeFormat().resolvedOptions().timeZone,
+          locale: 'fr',
+          deviceName: deviceName(),
+        });
+        onDone?.();
+      }}
+    >
+      <Field
+        label="Prénom (facultatif)"
+        name="firstName"
+        autoComplete="given-name"
+        maxLength={100}
+      />
+      <Email />
+      <Password fresh />
+      <CheckField
+        name="age"
+        required
+        label={
+          <>
+            <strong>{MIN_AGE_LABEL}</strong> {MIN_AGE_HINT}
+          </>
         }
-      >
-        <Field
-          label="Prénom (facultatif)"
-          name="firstName"
-          autoComplete="given-name"
-          maxLength={100}
-        />
-        <Email />
-        <Password fresh />
-        <CheckField
-          name="age"
-          required
-          label={
-            <>
-              <strong>{MIN_AGE_LABEL}</strong> {MIN_AGE_HINT}
-            </>
-          }
-        />
-        <CheckField
-          name="terms"
-          required
-          label={
-            <>
-              <strong>{label}, accord obligatoire.</strong> {description}
-            </>
-          }
-        />
-        <CheckField
-          name="news"
-          label="Recevoir les nouveautés de DiaBrain par e-mail (facultatif)"
-        />
-        <p>
-          En créant un compte, vous acceptez les{' '}
-          <LegalLink id="terms">conditions d&apos;utilisation</LegalLink>. La{' '}
-          <LegalLink id="privacy">politique de confidentialité</LegalLink> explique l&apos;usage de
-          vos données.
-        </p>
-      </Form>
+      />
+      <CheckField
+        name="terms"
+        required
+        label={
+          <>
+            <strong>{label}, accord obligatoire.</strong> {description}
+          </>
+        }
+      />
+      <CheckField name="news" label="Recevoir les nouveautés de DiaBrain par e-mail (facultatif)" />
+      <p>
+        En créant un compte, vous acceptez les{' '}
+        <LegalLink id="terms">conditions d&apos;utilisation</LegalLink>. La{' '}
+        <LegalLink id="privacy">politique de confidentialité</LegalLink> explique l&apos;usage de
+        vos données.
+      </p>
+    </Form>
+  );
+}
+
+export function RegisterPage() {
+  useEnter();
+  return (
+    <AccountPage title="Créer un compte">
+      <RegisterForm />
       <p>
         Déjà un compte ?{' '}
         <Link href="/connexion" className="text-link">
@@ -264,9 +266,7 @@ export function VerifyPage() {
       {token === '' ? (
         <InvalidLink href="/reglages" label="Ouvrir les réglages" />
       ) : error ? (
-        <p className="notice notice--error" role="alert">
-          {error}
-        </p>
+        <ErrorNotice>{error}</ErrorNotice>
       ) : done ? (
         <>
           <p className="notice" role="status">

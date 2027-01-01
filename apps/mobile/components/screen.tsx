@@ -48,9 +48,9 @@ export function Page({ title, children }: { title?: string; children: ReactNode 
     >
       <ScrollView
         contentContainerStyle={{
-          padding: 20,
-          paddingBottom: 48,
-          gap: 20,
+          padding: 24,
+          paddingBottom: 64,
+          gap: 32,
           width: '100%',
           maxWidth: 760,
           alignSelf: 'center',
@@ -61,8 +61,8 @@ export function Page({ title, children }: { title?: string; children: ReactNode 
             <RefreshControl
               refreshing={syncing}
               onRefresh={() => void client.sync()}
-              tintColor={colors.blue}
-              colors={[colors.blue]}
+              tintColor={colors.inkSoft}
+              colors={[colors.inkSoft]}
             />
           ) : undefined
         }
@@ -158,10 +158,7 @@ export function SyncStatus({ state }: { state: State }) {
   const alert = state.problem !== null || state.status === 'expired';
   return (
     <>
-      <Text
-        style={alert ? [s.text, { fontWeight: '700' }] : s.soft}
-        accessibilityLiveRegion="polite"
-      >
+      <Text style={alert ? s.label : s.soft} accessibilityLiveRegion="polite">
         {syncMessage(state)}
       </Text>
       {state.status === 'expired' && (

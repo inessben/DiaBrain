@@ -8,6 +8,7 @@ import {
   type InputHTMLAttributes,
   type ReactNode,
 } from 'react';
+import { Icon } from '@/components/icons';
 import { errorText } from '@/lib/diabrain';
 
 type FieldProps = { label: string; hint?: string } & InputHTMLAttributes<HTMLInputElement>;
@@ -27,17 +28,60 @@ export function Field({ label, hint, ...input }: FieldProps) {
   );
 }
 
-export const Password = ({ fresh = false }) => (
-  <Field
-    label={fresh ? 'Nouveau mot de passe' : 'Mot de passe'}
-    name="password"
-    type="password"
-    required
-    minLength={fresh ? 12 : undefined}
-    maxLength={128}
-    autoComplete={fresh ? 'new-password' : 'current-password'}
-    hint={fresh ? '12 caractères au minimum. Une phrase convient très bien.' : undefined}
-  />
+/** Mot de passe, affichable : une faute de frappe se voit avant l'envoi. */
+export function Password({ fresh = false }) {
+  const id = useId();
+  const [visible, setVisible] = useState(false);
+  return (
+    <div className="field">
+      <label htmlFor={id}>{fresh ? 'Nouveau mot de passe' : 'Mot de passe'}</label>
+      <div className="field__with-button">
+        <input
+          id={id}
+          name="password"
+          type={visible ? 'text' : 'password'}
+          required
+          minLength={fresh ? 12 : undefined}
+          maxLength={128}
+          autoComplete={fresh ? 'new-password' : 'current-password'}
+          autoCapitalize="none"
+          spellCheck={false}
+          aria-describedby={fresh ? `${id}-aide` : undefined}
+        />
+        <button
+          type="button"
+          className="icon-button"
+          aria-pressed={visible}
+          onClick={() => setVisible((v) => !v)}
+        >
+          <Icon name={visible ? 'hide' : 'show'} />
+          <span className="visually-hidden">Afficher le mot de passe</span>
+        </button>
+      </div>
+      {fresh && (
+        <p id={`${id}-aide`} className="field__hint">
+          12 caractères au minimum. Une phrase convient très bien.
+        </p>
+      )}
+    </div>
+  );
+}
+
+/** Erreur annoncée : l'icône et le texte la signalent autant que la couleur. */
+export function ErrorNotice({ children }: { children: ReactNode }) {
+  return (
+    <p className="notice notice--error" role="alert">
+      <Icon name="warning" />
+      <span>{children}</span>
+    </p>
+  );
+}
+
+const Busy = () => (
+  <>
+    <Icon name="wait" className="icon--spin" />
+    Un instant
+  </>
 );
 
 export function SelectField({
@@ -96,7 +140,7 @@ export function Form({
   children,
 }: {
   submit: string;
-  kind?: 'primary' | 'urgent';
+  kind?: 'primary' | 'danger';
   onSubmit: (data: FormData) => Promise<unknown>;
   onCancel?: () => void;
   children: ReactNode;
@@ -121,14 +165,15 @@ export function Form({
     // et `post` garantit qu'un mot de passe ne finit jamais dans l'adresse.
     <form className="form" method="post" onSubmit={handle}>
       {children}
-      {error && (
-        <p className="notice notice--error" role="alert">
-          {error}
-        </p>
-      )}
+      {error && <ErrorNotice>{error}</ErrorNotice>}
       <div className="form__actions">
-        <button type="submit" className={`button button--${kind}`} disabled={busy || !interactive}>
-          {busy ? 'Un instant' : submit}
+        <button
+          type="submit"
+          className={`button button--${kind}`}
+          disabled={busy || !interactive}
+          aria-busy={busy}
+        >
+          {busy ? <Busy /> : submit}
         </button>
         {onCancel && (
           <button type="button" className="button button--quiet" onClick={onCancel}>
@@ -153,7 +198,7 @@ export function DeleteButton({ what, onConfirm }: { what: string; onConfirm: () 
   }
   return (
     <span className="confirm" role="group" aria-label={`Supprimer ${what} ?`}>
-      <button type="button" className="button button--urgent" autoFocus onClick={onConfirm}>
+      <button type="button" className="button button--danger" autoFocus onClick={onConfirm}>
         Confirmer la suppression
       </button>
       <button type="button" className="button button--quiet" onClick={() => setAsking(false)}>
@@ -194,13 +239,9 @@ export function ActionButton({
           }
         }}
       >
-        {busy ? 'Un instant' : children}
+        {busy ? <Busy /> : children}
       </button>
-      {error && (
-        <p className="notice notice--error" role="alert">
-          {error}
-        </p>
-      )}
+      {error && <ErrorNotice>{error}</ErrorNotice>}
     </>
   );
 }

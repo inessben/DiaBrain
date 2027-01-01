@@ -44,6 +44,38 @@ export interface RequestOptions {
   auth?: boolean;
 }
 
+const FIELD_LABELS: Record<string, string> = {
+  email: 'adresse e-mail',
+  password: 'mot de passe',
+  newPassword: 'nouveau mot de passe',
+  firstName: 'prénom',
+  name: 'nom',
+  title: 'titre',
+  quantity: 'quantité',
+  lowStockThreshold: 'seuil d’alerte',
+  daysPerUnit: 'jours d’usage',
+  expiresAt: 'date de péremption',
+  firstAt: 'date et heure',
+  startDate: 'date de départ',
+  endDate: 'date de retour',
+  destination: 'destination',
+  displayName: 'nom affiché',
+  instructions: 'consignes',
+  contacts: 'contacts',
+  allergies: 'allergies',
+  equipment: 'matériel porté',
+  sizeBytes: 'fichier (20 Mo au maximum)',
+  mimeType: 'fichier (PDF ou photo)',
+};
+
+/** « Données invalides » n'aide personne : on nomme les champs à corriger. */
+function invalidFields(issues: { path: string }[] = []): string {
+  const names = issues.map((i) => FIELD_LABELS[i.path.split('.')[0]!]).filter(Boolean);
+  return names.length > 0
+    ? `À vérifier, puis à renvoyer : ${[...new Set(names)].join(', ')}.`
+    : 'Une information manque ou n’a pas la bonne forme. Vérifiez la saisie, puis réessayez.';
+}
+
 const TIMEOUT_MS = 20_000;
 /** Marge avant l'échéance : le jeton reste valable pendant le trajet de la requête. */
 const REFRESH_MARGIN_MS = 30_000;
@@ -150,7 +182,10 @@ export class Api {
     throw new ApiError(
       status,
       error?.code ?? 'UNKNOWN',
-      error?.message ?? 'Le service a répondu par une erreur.',
+      error?.code === 'VALIDATION_ERROR'
+        ? invalidFields(error.issues)
+        : (error?.message ??
+            'DiaBrain ne répond pas correctement. Réessayez dans quelques minutes.'),
       error?.issues,
     );
   }

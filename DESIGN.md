@@ -1,90 +1,135 @@
 # DESIGN.md : direction visuelle de DiaBrain
 
-Ce fichier donne la direction des interfaces web et mobile. Toute nouvelle page part d'ici,
-puis passe le filtre antislop (`anti-slop/`).
+Ce fichier donne la direction du site, de la PWA et de l'application iOS et Android. Toute nouvelle
+page part d'ici, puis passe le filtre antislop (`anti-slop/`).
+
+## Référence
+
+La composition s'inspire du template Aldmere (Webflow), choisi par la propriétaire du produit. On en
+reprend la mise en page, jamais les photos, les textes ni le code.
+
+| Repris du template                                 | Chez DiaBrain                                                                      |
+| -------------------------------------------------- | ---------------------------------------------------------------------------------- |
+| Photo plein écran, titre blanc géant dans le ciel  | Photo de famille fondue dans un ciel bleu : aucun texte ne couvre un visage        |
+| Trois chiffres, puis une phrase géante illustrée   | Trois faits vérifiables, puis le lien entre les modules, ponctué de leurs icônes   |
+| Cartes côte à côte : photo, bleu pâle, bleu vif    | Les quatre parcours, un seul ouvert                                                |
+| Texte fixe à gauche, colonnes de 850 px à droite   | Quatre familles de modules : photo ou aplat, avec un extrait annoncé comme exemple |
+| Écran bleu, une phrase au centre                   | La carte d'urgence, à la place des témoignages                                     |
+| Tarifs et questions : titre à gauche, lignes fines | Offres, puis ce que DiaBrain ne fait pas                                           |
+| Contact : étapes à gauche, formulaire à droite     | Étapes, puis le vrai formulaire d'inscription                                      |
+| Bouton arrondi à pastille fléchée                  | « Créer un compte » seulement : la pastille reste rare                             |
+| Pied de page bleu, nom géant en bas                | « DiaBrain. » en dégradé, sur toute la largeur                                     |
+
+Écarté : les témoignages et les articles (nous n'en avons pas de vrais), les petites capitales
+(quatrième taille de texte), le défilement ralenti et les chiffres qui roulent.
 
 ## Lecture du produit
 
 Lecture : application d'organisation du quotidien pour des personnes vivant avec un diabète de
-type 1 et leurs proches, dans un langage éditorial calme et très lisible.
+type 1 et leurs proches, dans un langage sobre, aéré, où une seule chose attire l'œil par écran.
 
-**Réglages : ÉNERGIE 2 / RYTHME 3 (pages principales), RYTHME 2 (pages de module) / MOUVEMENT 1.**
+**Réglages : ÉNERGIE 2 / RYTHME 3 / MOUVEMENT 2.**
 
-- ÉNERGIE 2 : la marque doit se voir (grands titres, un bleu franc, un point couleur), sans
-  ajouter de stress à un public qui en a déjà assez.
-- RYTHME 3 sur l'accueil : chaque section a sa propre composition (déclaration typographique,
-  index filtrable, parcours dépliables, bloc sombre d'urgence, liste des offres).
-  RYTHME 2 sur les pages de module : même gabarit d'une page à l'autre, pour que l'on s'y
-  retrouve sans réfléchir.
-- MOUVEMENT 1 : survols, focus et transitions courtes seulement. Rien ne bouge tout seul ;
+- ÉNERGIE 2 : l'accueil parle fort par la taille de ses titres et son ciel ; les écrans de travail
+  restent calmes.
+- RYTHME 3 : chaque section de l'accueil a sa composition ; les écrans de travail partagent un seul
+  gabarit, pour que l'on s'y retrouve sans réfléchir.
+- MOUVEMENT 2 : réponse au toucher, survol, progression ; sur l'accueil seulement, le contenu apparaît
+  une seule fois, à l'ouverture ou au défilement, et les photos glissent légèrement. Rien ne boucle ;
   `prefers-reduced-motion` coupe toutes les transitions.
 
-## Références et ce qu'on en garde
+## Les règles
 
-Demandé par la propriétaire du produit : s'appuyer sur deux sites en adaptant leur structure.
+1. **Une police** : Open Sans, partout, en 400 et 600.
+2. **Trois tailles** : texte 16 px, sous-titre 24 px, titre de 36 à 56 px selon l'écran, jusqu'à
+   112 px sur l'accueil et au pied de page. Une page n'en montre jamais plus de trois : la hiérarchie vient du poids, de l'encre douce et de l'espace.
+3. **Un accent** : le bleu. Il ne colore que ce qui se touche ou se clique (boutons, liens, cases,
+   focus). Un titre ou un chiffre n'est jamais bleu. Le bleu vif peut aussi servir de surface sur les
+   pages publiques (`--blue`), toujours sous du texte blanc.
+4. **Une bibliothèque d'icônes** : Phosphor, graisse « regular », via `components/icons.tsx`. Aucun
+   SVG dessiné à la main. Une icône accompagne toujours un texte, visible ou lu.
+5. **Une ombre** à peine visible (`--shadow`), sur les surfaces blanches posées sur le fond.
+6. **De l'air** : sections de 80 à 160 px, panneaux de 24 à 48 px, texte de 60 caractères au plus.
+7. **Une réponse immédiate** : à l'appui, un bouton se resserre sans délai ; une action qui attend le
+   réseau montre une icône qui tourne et « Un instant ».
 
-| Référence                 | Utilisée pour               | Ce qu'on en reprend                                                                                                                                                                                                                                                      |
-| ------------------------- | --------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
-| Aldmere (gabarit Webflow) | Pages principales           | En-tête fixe avec bouton d'action en capsule ; grands titres serrés terminés par un point ; ligne d'intro « titre à gauche, texte à droite » ; étapes en panneaux dépliables côte à côte ; liste d'offres en lignes ; pied de page plein bleu avec le nom en très grand. |
-| Glooko XT                 | Pages secondaires (modules) | Bandeau de page avec titre et sous-titre ; grands panneaux teintés aux coins arrondis ; filtres en pastilles ; contenu groupé par catégorie.                                                                                                                             |
+Exception assumée : le rouge. Il ne sert qu'aux erreurs et à la confirmation d'une suppression, où la
+couleur évite une perte de données. Il est toujours doublé d'une icône et d'un texte.
 
-Ce qu'on ne reprend pas : les photos de personnes (aucune image réelle disponible), les chiffres
-et témoignages (aucune donnée réelle), le bleu exact et la police des références.
+### Sur iOS et Android
+
+Mêmes règles, dans `apps/mobile/theme.ts` et `components/ui.tsx`. Ce qui change :
+
+- Le titre fait 36 px, la valeur du site sur petit écran. Les tailles suivent le réglage de texte du
+  téléphone ; seuls les cinq onglets sont limités, sinon leurs libellés seraient coupés.
+- Les icônes viennent de `phosphor-react-native`, importées une par une dans `components/icons.tsx`.
+- Les boîtes de dialogue et les sélecteurs de date sont ceux du système, avec sa police (loi de Jakob).
+
+## Les lois d'UX, et où elles s'appliquent
+
+| Loi                            | Application                                                                                                                               |
+| ------------------------------ | ----------------------------------------------------------------------------------------------------------------------------------------- |
+| Effet esthétique-utilisabilité | Trois tailles, un accent, une ombre, une forme par usage : la cohérence donne confiance avant même l'usage.                               |
+| Loi de Hick                    | Un bouton principal par écran. Navigation réduite à 4 liens (visiteur) et 6 (compte). Actions rares repliées dans « Autres actions ».     |
+| Loi de Miller                  | Modules rangés en 4 familles, premiers pas en 4 étapes au plus, 5 onglets sur téléphone.                                                  |
+| Loi de Fitts                   | Cibles de 48 px, boutons principaux de 52 px et pleine largeur sur téléphone, ligne entière cliquable, onglets sous le pouce.             |
+| Seuil de Doherty (400 ms)      | Écritures enregistrées d'abord sur l'appareil ; état « appuyé » à 0 ms ; attente toujours montrée.                                        |
+| Effet Von Restorff             | Un seul bouton principal par écran. Sur l'accueil, la carte d'urgence occupe un écran bleu à elle seule.                                  |
+| Effet de gradient d'objectif   | Progression du sac (« 3 sur 4 ») et des premiers pas, avec la première étape déjà faite.                                                  |
+| Règle du pic et de la fin      | Pic : « Tout est dans le sac. Vous pouvez partir. » Fin : l'accueil se termine par une proposition claire, la suppression par un message. |
+| Loi de Jakob                   | Logo à gauche, cloche et engrenage à droite, onglets en bas, œil pour afficher le mot de passe, liens soulignés.                          |
 
 ## Identité
 
-**Motif : le point.** Chaque grand titre finit par un point de couleur accent, comme le
-logotype « DiaBrain. ». Raison : la promesse du produit est de « mettre un point » à ce qui
-encombre la tête (sac vérifié, stock à jour, ordonnance rangée). Le point est le seul geste
-décoratif répété.
+**Motif : la phrase finie.** Chaque grand titre se termine par un point, comme le logotype
+« DiaBrain. ». Raison : la promesse est de « mettre un point » à ce qui encombre la tête. Le point a la
+couleur du texte : il n'est pas cliquable.
 
-**Logo : provisoire.** Le logotype est le nom « DiaBrain » composé dans la police de la marque,
-suivi du point. L'icône d'application (`apps/web/public/icon.svg`) est un « D » sur fond bleu,
-marqué provisoire en attendant un vrai logo.
+**Preuve plutôt que promesse.** L'accueil montre un vrai contrôle de sac, que l'on peut cocher, dans la
+famille « Sorties et voyages ».
+
+**Photo d'accueil.** Une famille chez elle : DiaBrain sert aussi les parents et les proches. Rien ne dit
+ni ne laisse croire que ces personnes utilisent DiaBrain. Versions allégées par
+`apps/web/scripts/build-hero.mjs`, qui produit aussi les cadrages des parcours et des familles.
+
+**Logo : provisoire.** Le nom « DiaBrain. » en Open Sans. L'icône d'application
+(`apps/web/public/icon.svg`) est un « D. » blanc sur fond bleu, en attendant un vrai logo.
 
 ## Couleurs
 
-Trois couleurs de marque + un accent. Le rouge d'urgence est sémantique : il ne sert qu'à la
-carte d'urgence et aux erreurs.
-
-| Rôle              | Clair                 | Sombre                              | Pourquoi                                                                             |
-| ----------------- | --------------------- | ----------------------------------- | ------------------------------------------------------------------------------------ |
-| Encre (texte)     | `#0D1B2E`             | `#EAF0F8`                           | Bleu nuit plutôt que noir : plus doux à lire longtemps.                              |
-| Bleu de marque    | `#1F48C7`             | `#8CA8FF`                           | Le cercle bleu est le symbole international du diabète.                              |
-| Teinte de panneau | `#E3ECF7`             | `#172840`                           | Regroupe les contenus sans bordures ni ombres.                                       |
-| Accent            | `#B85A0A`             | `#F2A33A`                           | Abricot : le point final et les mots clés de la déclaration. Jamais sur les boutons. |
-| DiaBrain+ (texte) | `#8A4B06`             | `#F5B866`                           | Même famille que l'accent : l'offre se repère sans couleur de plus.                  |
-| Urgence           | `#B42318`             | `#C4261A` (fond), `#FF8A80` (texte) | Rouge réservé à l'urgence et aux erreurs.                                            |
-| Fond / surface    | `#F4F7FB` / `#FFFFFF` | `#0A1422` / `#111E31`               |                                                                                      |
-
-Contrastes mesurés (WCAG AA) : texte secondaire `#4A5870` sur teinte 6,03:1 ; blanc sur bleu
-7,47:1 ; blanc sur rouge 6,57:1 ; accent clair sur fond 4,34:1 (réservé aux grands titres) ;
-en sombre, texte secondaire `#A9B6CA` sur teinte 7,24:1.
+| Rôle        | Clair     | Sombre    | Pourquoi                                                                                |
+| ----------- | --------- | --------- | --------------------------------------------------------------------------------------- |
+| Fond        | `#F6F9FD` | `#0A111F` | Blanc très légèrement bleuté, comme un ciel voilé.                                      |
+| Surface     | `#FFFFFF` | `#131D30` | Panneaux et champs.                                                                     |
+| Teinte      | `#E6EEF9` | `#1D2940` | Survol, étiquettes, cartes fermées.                                                     |
+| Ciel        | `#A8CEF6` | `#1B3462` | Fond des écrans hors accueil, si besoin. Jamais sous un texte doux : 4,36 de contraste. |
+| Encre       | `#0B1A38` | `#EEF3FB` | Texte, titres.                                                                          |
+| Encre douce | `#4A5874` | `#AEBAD0` | Texte secondaire.                                                                       |
+| Accent      | `#1A4FF0` | `#9DB4FF` | Bleu vif du template ; le cercle bleu est aussi le symbole international du diabète.    |
+| Nuit        | `#0B1A38` | `#000000` | Carte d'urgence seulement.                                                              |
+| Erreur      | `#B42318` | `#FF9A91` | Erreurs et suppression.                                                                 |
 
 ## Typographie
 
-**Atkinson Hyperlegible Next** (web), polices système (mobile).
+**Open Sans**, choix de la propriétaire du produit : neutre, très lisible à l'écran, dessinée avec des
+formes ouvertes. Elle remplace Atkinson Hyperlegible Next, conçue pour la basse vision. Contrepartie :
+le « I » et le « l » s'y ressemblent davantage. Les quantités sont en chiffres tabulaires.
 
-- Raison : police dessinée par le Braille Institute pour les personnes malvoyantes. Le DT1
-  expose à la rétinopathie, et l'app affiche des quantités, des dates et des numéros de lot où
-  confondre 1, l et I, ou 0 et O, coûte cher.
-- Mobile : police système, pour respecter la taille de texte choisie dans le téléphone.
-- Titres en 800, interlettrage serré (-0,03 em) ; texte courant en 400, 1,0625 rem, interligne 1,55.
-- Pas de capitales espacées : les sur-titres sont en minuscules, en gras, couleur bleu.
+## Formes
 
-## Formes et espacements
+- Ce qui se presse est arrondi (boutons, filtres). Ce qui se lit ou se remplit garde des angles :
+  12 px (champs, messages, étiquettes) et 24 px (panneaux). La forme dit donc ce qui est cliquable.
+- Espacements sur une échelle de 8 px.
 
-- Rayons : 8 px (champs, petites pastilles), 20 px (panneaux), capsule (boutons seulement).
-  La capsule signale « ceci est une action ».
-- Pas d'ombres : la hiérarchie vient de la teinte des panneaux. Une seule ombre, sur l'en-tête
-  fixe quand on défile, pour le détacher du contenu.
-- Espacements sur une échelle de 4 px ; sections de 96 px (bureau) et 64 px (mobile).
-- Cibles tactiles d'au moins 44 px ; le bouton « Carte d'urgence » fait 48 px.
+## Messages d'erreur
+
+Dire ce qui s'est passé, ce que deviennent les données, et quoi faire. Jamais de code (« 404 »), de
+mot technique (« requête », « ressource », « interne ») ni de reproche.
 
 ## Thèmes
 
-Clair par défaut, sombre selon le réglage du système, et bascule manuelle mémorisée (web).
-Raison : l'app sert le soir et la nuit (rappels, préparation du sac du lendemain).
+Clair par défaut, sombre selon le réglage du système, et bascule manuelle mémorisée. Raison : l'app
+sert le soir et la nuit (rappels, préparation du sac du lendemain).
 
 ## Ton
 

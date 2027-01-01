@@ -97,7 +97,7 @@ export function LoginScreen() {
           client.login({ email: v.email!, password: v.password!, deviceName: deviceName() })
         }
       />
-      <LinkButton label="Mot de passe oublié" href="/mot-de-passe-oublie" />
+      <LinkButton label="Mot de passe oublié" href="/mot-de-passe-oublie" kind="link" />
       <LinkButton label="Créer un compte" href="/inscription" />
     </Page>
   );
@@ -603,7 +603,7 @@ function DeletePanel() {
         <Form
           fields={[password(false)]}
           submit="Supprimer définitivement"
-          kind="urgent"
+          kind="danger"
           onCancel={() => setAsking(false)}
           onSubmit={async (v) => {
             await client.deleteAccount(v.password!);

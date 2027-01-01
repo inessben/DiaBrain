@@ -64,8 +64,8 @@ pnpm dev                      # API :4000, web :3000, Expo
 ```
 
 Notifications de la PWA : renseigner `VAPID_PUBLIC_KEY` et `VAPID_PRIVATE_KEY` dans `.env`
-(`npx web-push generate-vapid-keys`). Sur un téléphone, `EXPO_PUBLIC_API_URL` doit contenir
-l'adresse de l'ordinateur sur le réseau local, pas `localhost`. Les notifications à distance sur
+(`npx web-push generate-vapid-keys`). Sur un téléphone, Expo Go
+retrouve seul l'API de l'ordinateur (même réseau, port 4000) ; `EXPO_PUBLIC_API_URL` la remplace. Les notifications à distance sur
 iOS et Android demandent un projet EAS (`extra.eas.projectId` dans `apps/mobile/app.json`) et des
 clés APNs et FCM ; les rappels locaux fonctionnent sans.
 

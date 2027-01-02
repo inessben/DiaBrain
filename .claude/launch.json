@@ -1,0 +1,17 @@
+{
+  "version": "0.0.1",
+  "configurations": [
+    {
+      "name": "web",
+      "runtimeExecutable": "pnpm",
+      "runtimeArgs": ["--filter", "@diabrain/web", "exec", "next", "dev", "--port", "3100"],
+      "port": 3100
+    },
+    {
+      "name": "web-prod",
+      "runtimeExecutable": "pnpm",
+      "runtimeArgs": ["--filter", "@diabrain/web", "exec", "next", "start", "--port", "3100"],
+      "port": 3100
+    }
+  ]
+}

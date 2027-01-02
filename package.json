@@ -1,0 +1,47 @@
+{
+  "name": "diabrain",
+  "private": true,
+  "description": "DiaBrain — l'assistant du quotidien pour les personnes vivant avec un diabète de type 1.",
+  "license": "MIT",
+  "packageManager": "pnpm@10.6.1",
+  "engines": {
+    "node": ">=22"
+  },
+  "scripts": {
+    "dev": "turbo run dev",
+    "build": "turbo run build",
+    "typecheck": "turbo run typecheck",
+    "test": "turbo run test",
+    "format": "prettier --write .",
+    "format:check": "prettier --check .",
+    "db:up": "docker compose up -d",
+    "db:down": "docker compose down",
+    "db:migrate": "pnpm --filter @diabrain/api db:migrate",
+    "db:deploy": "pnpm --filter @diabrain/api db:deploy",
+    "db:seed": "pnpm --filter @diabrain/api db:seed",
+    "catalog:import": "pnpm --filter @diabrain/api catalog:import",
+    "db:studio": "pnpm --filter @diabrain/api db:studio"
+  },
+  "devDependencies": {
+    "prettier": "^3",
+    "turbo": "^2",
+    "typescript": "~5.8"
+  },
+  "pnpm": {
+    "onlyBuiltDependencies": [
+      "@prisma/client",
+      "@prisma/engines",
+      "prisma",
+      "esbuild"
+    ],
+    "overrides": {
+      "react": "19.3.0",
+      "react-dom": "19.3.0",
+      "deepmerge-ts": "^8.0.0",
+      "effect": "^3.22.6",
+      "node-forge": "^1.6.0",
+      "postcss": "^8.5.35",
+      "semver@7": "^7.8.6"
+    }
+  }
+}
